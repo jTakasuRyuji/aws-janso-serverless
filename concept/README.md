@@ -2,7 +2,7 @@
 
 `aws-janso-serverless` のコンセプト紹介用アセット一式です。
 
+- `concept/concept-art.jpg` : ペライチのコンセプトアート（キービジュアル）
+- `concept/gameplay-mockup.jpg` : プレイUIモックアップ
 - `concept/promo-15sec-script.md` : 15秒概要説明動画用の絵コンテ・台本
-- `concept/README.md` : アセット一覧メモ
-
-※ チャット上で生成した2枚の画像（コンセプトアート・プレイ画面モックアップ）をそれぞれ `concept/concept-art.jpg`・`concept/gameplay-mockup.jpg` として同じフォルダに保存してご利用ください。
+- `concept/promo-15sec.mp4` : 15秒概要説明動画（縦型720×1280、BGM付き）
