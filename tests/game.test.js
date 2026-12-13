@@ -4,6 +4,12 @@ const assert = require('node:assert/strict');
 const game = require('../backend/game');
 const { createHandler, createMemoryStore } = require('../backend/app');
 
+function startRoom(room) {
+  game.joinRoom(room, { name: 'B' });
+  game.agreeRoom(room, 0);
+  game.agreeRoom(room, 1);
+  return room;
+}
 function makeRoom(gameId = 'TEST1234') {
   return game.createRoom({
     roomId: 'room-1', gameId, tokens: ['tok1', 'tok2'],
@@ -59,8 +65,7 @@ test('和了判定: ツモ（平和・門前清自摸和）とロン、役なし
 });
 
 test('打牌合法性: 手番でない・手牌にない牌・リーチ後手替えは拒否', () => {
-  const room = makeRoom();
-  game.joinRoom(room, { name: 'B' });
+  const room = startRoom(makeRoom());
   assert.equal(room.turn, 0);
   assert.equal(room.players[0].hand.length, 14);
   // 相手の手番でない打牌
@@ -80,8 +85,7 @@ test('打牌合法性: 手番でない・手牌にない牌・リーチ後手替
 });
 
 test('秘匿: 自分視点ビューに相手手牌と牌山とゲームIDが含まれない', () => {
-  const room = makeRoom('SECRET12');
-  game.joinRoom(room, { name: 'B' });
+  const room = startRoom(makeRoom('SECRET12'));
   const view = game.playerView(room, 0);
   const json = JSON.stringify(view);
   assert.equal(view.opponent.handCount, 13);
@@ -112,8 +116,22 @@ test('API: ルーム作成→参加→打牌→状態取得、プレイヤー戦
 
   const joined = await call('POST /rooms/{roomId}/join', { p: player2Token, name: 'B' }, { roomId });
   assert.equal(joined.status, 200);
-  assert.equal(joined.body.status, 'PLAYING');
-  assert.equal(joined.body.opponent.handCount, 14); // 親がツモ済み
+  assert.equal(joined.body.status, 'WAITING'); // 参加だけでは開始しない
+  assert.equal(joined.body.waitingFor, 'your_agreement');
+
+  const agreed2 = await call('POST /rooms/{roomId}/agree', { p: player2Token }, { roomId });
+  assert.equal(agreed2.status, 200);
+  assert.equal(agreed2.body.status, 'WAITING'); // 片方の同意だけでは開始しない
+  assert.equal(agreed2.body.waitingFor, 'opponent_agreement');
+  assert.equal(agreed2.body.me.agreed, true);
+  assert.equal(agreed2.body.opponent.agreed, false);
+
+  const agreed1 = await call('POST /rooms/{roomId}/agree', { p: player1Token }, { roomId });
+  assert.equal(agreed1.status, 200);
+  assert.equal(agreed1.body.status, 'PLAYING'); // 双方同意で開始
+  assert.equal(agreed1.body.me.hand.length, 14); // 親がツモ済み
+  assert.equal(agreed1.body.me.sortedHand.length, 13); // ツモ牌を除いた理牌
+  assert.ok(agreed1.body.me.drawnTile);
 
   const state = await call('GET /rooms/{roomId}', null, { roomId }, { p: player1Token });
   assert.equal(state.status, 200);
@@ -135,8 +153,7 @@ test('API: ルーム作成→参加→打牌→状態取得、プレイヤー戦
 });
 
 test('一局通し: ランダム打牌で必ず終了し、historyと結果が残る', () => {
-  const room = makeRoom('FULLGAME');
-  game.joinRoom(room, { name: 'B' });
+  const room = startRoom(makeRoom('FULLGAME'));
   let guard = 0;
   while (room.status === 'PLAYING' && guard++ < 500) {
     if (room.phase === 'ron') {
@@ -158,4 +175,59 @@ test('一局通し: ランダム打牌で必ず終了し、historyと結果が�
   assert.ok(room.history.length > 10);
   const view = game.playerView(room, 0);
   assert.equal(view.gameId, 'FULLGAME'); // 終了後は開示
+});
+
+test('同意フロー: 参加・片方同意では開始せず、双方同意で開始する', () => {
+  const room = makeRoom('AGREE123');
+  // 未参加者は同意できない
+  assert.throws(() => game.agreeRoom(room, 1), /参加/);
+  // 作成者が先に同意しても、相手未参加では開始しない
+  game.agreeRoom(room, 0);
+  assert.equal(room.status, 'WAITING');
+  assert.equal(game.playerView(room, 0).waitingFor, 'opponent_join');
+  // 相手が参加しても、相手未同意では開始しない
+  game.joinRoom(room, { name: 'B' });
+  assert.equal(room.status, 'WAITING');
+  assert.equal(game.playerView(room, 0).waitingFor, 'opponent_agreement');
+  assert.equal(game.playerView(room, 1).waitingFor, 'your_agreement');
+  assert.equal(room.players[0].hand.length, 13); // まだツモしていない
+  // 双方同意で開始し、親がツモする
+  game.agreeRoom(room, 1);
+  assert.equal(room.status, 'PLAYING');
+  assert.equal(room.players[0].hand.length, 14);
+  assert.ok(room.drawnTile);
+  // 開始後の同意は冪等
+  game.agreeRoom(room, 1);
+  assert.equal(room.status, 'PLAYING');
+  // historyに同意と開始が残る
+  assert.equal(room.history.filter((h) => h.action === 'agree').length, 2);
+  assert.equal(room.history.filter((h) => h.action === 'start').length, 1);
+});
+
+test('ツモ切り記録: ツモ牌を切るとdiscardsとhistoryにtsumogiriが付く', () => {
+  const room = startRoom(makeRoom('TSUMO123'));
+  const drawn = room.drawnTile;
+  game.discard(room, 0, { tile: drawn, fromDrawn: true });
+  assert.equal(room.players[0].discards[0].tsumogiri, true);
+  const hist = room.history.find((h) => h.action === 'discard');
+  assert.equal(hist.tsumogiri, true);
+  assert.equal(room.lastDiscard.tsumogiri, true);
+});
+
+test('ツモ切り記録: 手出しはtsumogiriにならない（同種牌でもfromDrawnで区別）', () => {
+  const room = startRoom(makeRoom('TEDASHI1'));
+  const drawn = room.drawnTile;
+  const handTile = room.players[0].hand.find((t) => t !== drawn);
+  game.discard(room, 0, { tile: handTile, fromDrawn: false });
+  assert.equal(room.players[0].discards[0].tsumogiri, false);
+
+  // ツモ牌と同種の牌を手牌から切った場合も、手出しとして記録される
+  const room2 = startRoom(makeRoom('TEDASHI2'));
+  game.discard(room2, 0, { tile: room2.drawnTile, fromDrawn: false });
+  assert.equal(room2.players[0].discards[0].tsumogiri, false);
+
+  // fromDrawn未指定ならツモ牌と同種の打牌をツモ切りとみなす（後方互換）
+  const room3 = startRoom(makeRoom('TEDASHI3'));
+  game.discard(room3, 0, { tile: room3.drawnTile });
+  assert.equal(room3.players[0].discards[0].tsumogiri, true);
 });

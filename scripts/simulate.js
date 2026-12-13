@@ -15,6 +15,7 @@ for (let i = 0; i < N; i++) {
     tokens: ['a', 'b'], now: 1700000000, ttlDays: 365,
   });
   game.joinRoom(room, { name: 'B' });
+  game.agreeRoom(room, 0); game.agreeRoom(room, 1);
   const rand = game.mulberry32(game.hashSeed(`sim-rand-${i}`));
   let guard = 0;
   while (room.status === 'PLAYING' && guard++ < 500) {

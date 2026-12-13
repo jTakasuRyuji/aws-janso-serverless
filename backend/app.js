@@ -163,12 +163,15 @@ function createHandler(store) {
       if (routeKey === 'POST /rooms/{roomId}/join') {
         return await mutate(params.roomId, body.p, (room, idx) => {
           if (idx !== 1) { const e = new Error('参加できるのはプレイヤー2のみです'); e.status = 403; throw e; }
-          if (room.status === 'WAITING') game.joinRoom(room, { name: body.name, playerId: body.playerId });
+          if (room.status === 'WAITING' && !room.players[1].joined) game.joinRoom(room, { name: body.name, playerId: body.playerId });
         });
+      }
+      if (routeKey === 'POST /rooms/{roomId}/agree') {
+        return await mutate(params.roomId, body.p, (room, idx) => game.agreeRoom(room, idx));
       }
       if (routeKey === 'POST /rooms/{roomId}/discard') {
         return await mutate(params.roomId, body.p, (room, idx) =>
-          game.discard(room, idx, { tile: body.tile, riichi: !!body.riichi }));
+          game.discard(room, idx, { tile: body.tile, riichi: !!body.riichi, fromDrawn: body.fromDrawn }));
       }
       if (routeKey === 'POST /rooms/{roomId}/win') {
         return await mutate(params.roomId, body.p, (room, idx) => game.declareWin(room, idx));

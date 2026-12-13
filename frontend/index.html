@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>二人打ち麻雀（一局戦）</title>
+<title>雀荘サーバレス｜二人打ち麻雀（一局戦）</title>
 <script src="/config.js" onerror="window.MAHJONG_CONFIG = window.MAHJONG_CONFIG || {};"></script>
 <style>
-  :root { --bg:#14532d; --panel:#166534; --tile:#fffbeb; --tile-border:#a8a29e; --accent:#f59e0b; --text:#f5f5f4; --muted:#d6d3d1; --danger:#dc2626; }
+  :root { --bg:#14532d; --panel:#166534; --accent:#f59e0b; --text:#f5f5f4; --muted:#d6d3d1; --danger:#dc2626; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; background:var(--bg); color:var(--text); }
   .wrap { max-width:720px; margin:0 auto; padding:12px; }
@@ -16,35 +16,40 @@
   button:disabled { opacity:.45; cursor:default; }
   button.sub { background:#e7e5e4; }
   button.danger { background:var(--danger); color:#fff; }
-  input[type=text] { font-size:1rem; padding:9px; border-radius:8px; border:1px solid var(--tile-border); width:100%; margin:6px 0; }
+  input[type=text] { font-size:1rem; padding:9px; border-radius:8px; border:1px solid #a8a29e; width:100%; margin:6px 0; }
   .tiles { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0; }
-  .tile { background:var(--tile); color:#1c1917; border:1px solid var(--tile-border); border-bottom-width:3px; border-radius:6px;
-          min-width:40px; height:52px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:.95rem; padding:2px; }
-  .tile.small { min-width:32px; height:42px; font-size:.8rem; }
-  .tile.red { color:#dc2626; }
-  .tile.selected { outline:3px solid var(--accent); transform:translateY(-6px); }
-  .tile.riichi-discard { background:#fde68a; }
+  /* 牌: ファミコン麻雀風の縦長ピクセル調SVG（新規描画） */
+  .tile { position:relative; width:44px; aspect-ratio:60/84; flex:0 0 auto; }
+  .tile svg { width:100%; height:100%; display:block; filter:drop-shadow(0 3px 0 rgba(0,0,0,.45)); }
+  .tile.small { width:30px; }
+  .tile.selected { transform:translateY(-8px); }
+  .tile.selected svg { filter:drop-shadow(0 0 0 #f59e0b) drop-shadow(0 5px 0 rgba(0,0,0,.45)) brightness(1.06); outline:3px solid var(--accent); outline-offset:-3px; border-radius:6px; }
+  .tile.riichi-discard svg { outline:3px solid #facc15; outline-offset:-3px; border-radius:6px; }
+  .tile.tsumogiri { opacity:.55; filter:grayscale(45%) brightness(.85); }
   .tile.clickable { cursor:pointer; }
-  .tile.drawn { box-shadow:inset 0 0 0 2px var(--accent); margin-left:10px; }
-  /* 手牌レイアウト: 横向き/PCは横一列、スマホ縦向きは2段折り返し */
-  .hand-tiles { display:flex; flex-wrap:nowrap; gap:3px; margin:6px 0; }
-  .hand-tiles .tile { flex:1 1 0; min-width:0; height:60px; font-size:1rem; }
+  .tile.dim { opacity:.4; }
+  .tile.drawn { margin-left:14px; }
+  .tile.drawn::after { content:"ツモ"; position:absolute; top:-9px; right:-4px; background:var(--accent); color:#1c1917;
+    font-size:.62rem; font-weight:800; line-height:1; padding:2px 4px; border-radius:4px; }
+  /* 手牌レイアウト: 横向き/PCは横一列（ツモ牌は右端に分離）、スマホ縦向きは2段折り返し */
+  .hand-tiles { display:flex; flex-wrap:nowrap; gap:3px; margin:14px 0 6px; align-items:flex-end; }
+  .hand-tiles .tile { flex:1 1 0; width:auto; min-width:0; }
+  .hand-tiles .tile.drawn { flex:1.08 1 0; }
   @media (orientation: portrait) and (max-width:600px) {
     .wrap { padding:8px; }
     .card { padding:10px; margin:8px 0; }
     h1 { font-size:1.05rem; }
     .hand-tiles { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; }
-    .hand-tiles .tile { height:58px; font-size:1.05rem; }
+    .hand-tiles .tile { width:100%; }
     .hand-tiles .tile.drawn { margin-left:0; }
-    .tile.small { min-width:28px; height:37px; font-size:.72rem; }
+    .tile.small { width:27px; }
     .actions button { flex:1 1 40%; padding:12px 8px; }
   }
   @media (orientation: landscape) and (max-height:500px) {
     .wrap { max-width:960px; padding:6px 12px; }
     h1 { font-size:1rem; margin:4px 0; }
     .card { padding:8px 12px; margin:6px 0; }
-    .hand-tiles .tile { height:54px; }
-    .tile.small { min-width:30px; height:38px; font-size:.75rem; }
+    .tile.small { width:28px; }
   }
   .row { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
   .muted { color:var(--muted); font-size:.9rem; }
@@ -54,13 +59,21 @@
   table { border-collapse:collapse; width:100%; }
   td,th { border-bottom:1px solid #15803d; padding:6px; text-align:left; }
   .err { color:#fecaca; }
+  .rules { text-align:left; line-height:1.65; }
+  .rules li { margin:3px 0; }
+  .agree-state { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; }
+  .agree-chip { padding:6px 12px; border-radius:999px; background:#052e16; font-weight:700; }
+  .agree-chip.done { background:#f59e0b; color:#1c1917; }
+  dialog { border:none; border-radius:12px; max-width:min(92vw,560px); padding:20px; background:#166534; color:#f5f5f4; }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>🀄 二人打ち麻雀（一局戦）</h1>
+  <h1>🀄 雀荘サーバレス｜二人打ち麻雀（一局戦）</h1>
   <div id="app">読み込み中…</div>
 </div>
+<dialog id="rulesDialog"></dialog>
 <script>
 'use strict';
 const API = (window.MAHJONG_CONFIG && window.MAHJONG_CONFIG.apiEndpoint) || localStorage.getItem('mahjong_api') || '';
@@ -73,19 +86,116 @@ function tileLabel(t){
   const suit={m:'萬',p:'筒',s:'索'}[s];
   return (n==='0'?'赤5':n)+suit;
 }
+// ---------- 牌SVG（ファミコン麻雀風の雰囲気を参考に新規描画。素材のコピーはしない） ----------
+const KANJI_NUM = {1:'一',2:'二',3:'三',4:'四',5:'五',6:'六',7:'七',8:'八',9:'九',0:'五'};
+const MOTIF_COLORS = ['#1d4ed8','#15803d','#b91c1c'];
+// 筒子・索子の配置（60x84座標系）
+const LAYOUTS = {
+  1:[[30,42]], 2:[[30,23],[30,61]], 3:[[18,19],[30,42],[42,65]],
+  4:[[19,23],[41,23],[19,61],[41,61]],
+  5:[[18,20],[42,20],[30,42],[18,64],[42,64]],
+  6:[[19,18],[41,18],[19,42],[41,42],[19,66],[41,66]],
+  7:[[15,15],[30,22],[45,15],[19,47],[41,47],[19,68],[41,68]],
+  8:[[19,14],[41,14],[19,33],[41,33],[19,52],[41,52],[19,71],[41,71]],
+  9:[[15,19],[30,19],[45,19],[15,42],[30,42],[45,42],[15,65],[30,65],[45,65]],
+};
+function pinMotif(x,y,r,color){
+  return `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="${color}" stroke-width="3.4"/>`+
+         `<circle cx="${x}" cy="${y}" r="${r*0.52}" fill="none" stroke="${color}" stroke-width="2.2"/>`+
+         `<circle cx="${x}" cy="${y}" r="${r*0.2}" fill="${color}"/>`;
+}
+function souMotif(x,y,h,color){
+  const w=h*0.42;
+  return `<g stroke="${color}" stroke-width="2.4" fill="#dcfce7">`+
+    `<rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="${w/2}"/>`+
+    `<line x1="${x-w/2}" y1="${y}" x2="${x+w/2}" y2="${y}"/>`+
+    `<line x1="${x}" y1="${y-h/2}" x2="${x}" y2="${y+h/2}"/></g>`;
+}
+function tileSvg(t){
+  const n=t[0], s=t[1], red=(n==='0'), num=red?5:Number(n);
+  let inner='';
+  const font='font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-weight:900;';
+  if(s==='m'){
+    inner=`<text x="30" y="36" text-anchor="middle" font-size="27" fill="#1e3a8a" style="${font}">${KANJI_NUM[n]}</text>`+
+          `<text x="30" y="72" text-anchor="middle" font-size="30" fill="#b91c1c" style="${font}">萬</text>`;
+  }else if(s==='z'){
+    if(n==='5'){
+      inner=`<rect x="15" y="16" width="30" height="52" fill="none" stroke="#1d4ed8" stroke-width="4"/>`+
+            `<rect x="21" y="22" width="18" height="40" fill="none" stroke="#1d4ed8" stroke-width="2.4"/>`;
+    }else{
+      const color=n==='6'?'#15803d':n==='7'?'#b91c1c':'#111827';
+      inner=`<text x="30" y="58" text-anchor="middle" font-size="38" fill="${color}" style="${font}">${HONOR[n]}</text>`;
+    }
+  }else if(s==='p'){
+    if(num===1){
+      inner=`<circle cx="30" cy="42" r="19" fill="#fff" stroke="#15803d" stroke-width="4"/>`+
+            `<circle cx="30" cy="42" r="13" fill="none" stroke="#1d4ed8" stroke-width="3.4"/>`+
+            `<circle cx="30" cy="42" r="7" fill="none" stroke="#b91c1c" stroke-width="3"/>`+
+            `<circle cx="30" cy="42" r="2.6" fill="#b91c1c"/>`;
+    }else{
+      const r=num<=5?10:num<=7?8.4:7.2;
+      inner=LAYOUTS[num].map(([x,y],i)=>pinMotif(x,y,r,red?'#b91c1c':MOTIF_COLORS[i%3])).join('');
+    }
+  }else{ // s 索子
+    if(num===1){
+      // 一索: 鳥を抽象化した意匠
+      inner=`<circle cx="30" cy="34" r="11" fill="#dcfce7" stroke="#15803d" stroke-width="3.4"/>`+
+            `<circle cx="34" cy="31" r="2.4" fill="#111827"/>`+
+            `<path d="M40 34 L50 38 L40 42 Z" fill="#b91c1c"/>`+
+            `<path d="M24 44 L14 66 M30 45 L30 70 M36 44 L46 66" stroke="#15803d" stroke-width="4" stroke-linecap="round" fill="none"/>`+
+            `<path d="M20 52 Q30 58 40 52" stroke="#1d4ed8" stroke-width="3" fill="none"/>`;
+    }else{
+      const h=num<=5?21:num<=7?18:15;
+      inner=LAYOUTS[num].map(([x,y],i)=>souMotif(x,y,h,red?'#b91c1c':(i%3===1?'#1d4ed8':'#15803d'))).join('');
+    }
+  }
+  return `<svg viewBox="0 0 60 84" role="img" aria-label="${tileLabel(t)}">`+
+    `<rect x="2.5" y="2.5" width="55" height="79" rx="7" fill="${red?'#fff1f2':'#fffdf5'}" stroke="#111827" stroke-width="3.4"/>`+
+    `<rect x="7" y="7" width="46" height="70" rx="4" fill="none" stroke="#d6d3d1" stroke-width="1.6"/>${inner}</svg>`;
+}
 function tileHtml(t, opts={}){
-  const cls=['tile', opts.small?'small':'', t[0]==='0'?'red':'', opts.selected?'selected':'', opts.riichi?'riichi-discard':'', opts.clickable?'clickable':'', opts.drawn?'drawn':''].join(' ');
-  const data = opts.index!==undefined?` data-index="${opts.index}" data-tile="${t}"`:'';
-  return `<div class="${cls}"${data}>${tileLabel(t)}</div>`;
+  const cls=['tile', opts.small?'small':'', opts.selected?'selected':'', opts.riichi?'riichi-discard':'',
+    opts.tsumogiri?'tsumogiri':'', opts.clickable?'clickable':'', opts.drawn?'drawn':'', opts.dim?'dim':''].join(' ');
+  const data = opts.index!==undefined?` data-index="${opts.index}" data-tile="${t}" data-drawn="${opts.drawn?'1':'0'}"`:'';
+  return `<div class="${cls}" title="${tileLabel(t)}${opts.tsumogiri?'（ツモ切り）':''}"${data}>${tileSvg(t)}</div>`;
 }
 function tilesHtml(tiles, opts={}){ return `<div class="${opts.hand?'hand-tiles':'tiles'}">${tiles.map((t,i)=>tileHtml(t,{...opts,index:i})).join('')}</div>`; }
-// 手牌HTML: ツモ牌（手牌内の最後の一致牌）に印を付ける。縦画面ではCSSで2段になる
-function handHtml(hand, drawnTile, clickable){
-  let drawnIdx=-1;
-  if(drawnTile) for(let i=hand.length-1;i>=0;i--) if(hand[i]===drawnTile){ drawnIdx=i; break; }
-  return `<div class="hand-tiles" id="hand">${hand.map((t,i)=>tileHtml(t,{index:i,clickable,drawn:i===drawnIdx})).join('')}</div>`;
+// 手牌HTML: 理牌済み手牌＋ツモ牌を右端に分離表示する
+function handHtml(view, clickable){
+  const sorted = view.me.sortedHand || view.me.hand;
+  const drawn = view.me.drawnTile;
+  const riichiOpts = view.riichiOptions || [];
+  const parts = sorted.map((t,i)=>{
+    const dim = clickable && ((view.me.riichi) || (riichiMode && !riichiOpts.includes(t)));
+    return tileHtml(t,{index:i,clickable:clickable&&!dim,dim});
+  });
+  if(drawn){
+    const dim = clickable && riichiMode && !riichiOpts.includes(drawn);
+    parts.push(tileHtml(drawn,{index:sorted.length,clickable:clickable&&!dim,drawn:true,dim}));
+  }
+  return `<div class="hand-tiles" id="hand">${parts.join('')}</div>`;
 }
 function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// ---------- ルール説明 ----------
+function rulesHtml(){
+  return `<div class="rules"><h3>ルール</h3><ul>
+    <li><strong>二人打ち・一局戦</strong>（東1局のみ）。親はルーム作成者です。</li>
+    <li>牌は108枚。萬子は1・9のみ、筒子・索子・字牌は全部。赤5筒・赤5索が各1枚あります。</li>
+    <li><strong>鳴きはできません</strong>（ポン・チー・カン不可）。できるのはリーチ・ツモ・ロンだけです。</li>
+    <li>リーチ後はツモ切り固定です（手牌を替えられません）。</li>
+    <li>流局しても点棒は動きません。</li>
+    <li>ゲームIDで牌山が決まります。同じIDで再戦すると同じ配牌になります（IDは終了後に開示）。</li>
+    <li>牌譜が残り、結果画面で再生・書き出しできます。</li>
+    <li>ツモ牌は手牌の右端に分けて表示します。捨て牌の薄い牌はツモ切り、黄枠はリーチ宣言牌です。</li>
+  </ul></div>`;
+}
+function showRulesDialog(){
+  const d=document.getElementById('rulesDialog');
+  d.innerHTML=rulesHtml()+'<div class="actions"><button id="rulesClose">閉じる</button></div>';
+  d.showModal();
+  document.getElementById('rulesClose').onclick=()=>d.close();
+}
 
 async function api(method, path, body){
   const res = await fetch(API+path, {method, headers:{'Content-Type':'application/json'}, body: body?JSON.stringify(body):undefined});
@@ -122,11 +232,12 @@ async function renderHome(){
       <p>URLをLINEで共有して、二人で一局戦。鳴きなし・リーチ/ツモ/ロンのみ、赤ドラあり。</p>
       <label>名前 <input type="text" id="name" maxlength="20" value="${esc(name)}" placeholder="プレイヤー"></label>
       <label>ゲームID指定（任意・再戦用、英数字8文字） <input type="text" id="gameId" maxlength="8" placeholder="例: ABCD2345"></label>
-      <div class="actions"><button id="create">対局を作る</button></div>
+      <div class="actions"><button id="create">対局を作る</button><button class="sub" id="rules">ルールを見る</button></div>
       <div id="stats"></div>
       <p class="err" id="err"></p>
     </div>`;
   document.getElementById('stats').innerHTML = await statsHtml();
+  document.getElementById('rules').onclick = showRulesDialog;
   document.getElementById('create').onclick = async ()=>{
     const err=document.getElementById('err'); err.textContent='';
     try{
@@ -145,7 +256,7 @@ function renderCreated(r){
   app.innerHTML=`
     <div class="card">
       <h2>対局を作成しました</h2>
-      <p>相手用URLをLINEで送ってください。相手が参加すると対局が始まります（あなたが親です）。</p>
+      <p>相手用URLをLINEで送ってください。相手が参加し、<strong>双方がルールに同意すると対局が始まります</strong>（あなたが親です）。</p>
       <p class="muted">相手用URL</p><div class="urlbox">${esc(theirs)}</div>
       <div class="actions">
         <button id="copy">相手用URLをコピー</button>
@@ -158,9 +269,7 @@ function renderCreated(r){
 }
 
 // ---------- 対局画面 ----------
-let pollTimer=null, selectedIndex=-1, riichiMode=false, currentView=null, currentRoom=null;
-// 画面向き: CSSメディアクエリがレイアウトを切り替える。JS側は向きを記録し、
-// 回転時に選択中の牌を保ったまま再描画して破綻を防ぐ
+let pollTimer=null, selectedIndex=-1, selectedFromDrawn=false, riichiMode=false, currentView=null, currentRoom=null;
 const portraitMq = window.matchMedia('(orientation: portrait)');
 function applyOrientation(){
   document.body.dataset.orientation = portraitMq.matches ? 'portrait' : 'landscape';
@@ -168,7 +277,7 @@ function applyOrientation(){
 applyOrientation();
 portraitMq.addEventListener('change', ()=>{
   applyOrientation();
-  if(currentRoom && currentView && currentView.status==='PLAYING'){
+  if(currentRoom && currentView && currentView.status!=='FINISHED'){
     const keep = selectedIndex;
     drawRoom(currentRoom.roomId, currentRoom.token, currentView);
     if(keep>=0){
@@ -178,9 +287,8 @@ portraitMq.addEventListener('change', ()=>{
   }
 });
 async function renderRoom(roomId, token){
-  // 参加（プレイヤー2）: WAITINGならjoinを試みる
   let view = await api('GET',`/rooms/${roomId}?p=${encodeURIComponent(token)}`);
-  if(view.status==='WAITING' && view.you===1){
+  if(view.status==='WAITING' && view.you===1 && !view.me.joined){
     const pid=await ensurePlayer().catch(()=>null);
     view = await api('POST',`/rooms/${roomId}/join`,{p:token, name:localStorage.getItem('mahjong_name')||'プレイヤー2', playerId:pid});
   }
@@ -197,17 +305,38 @@ async function renderRoom(roomId, token){
 }
 
 function discardsHtml(discards){
-  return `<div class="tiles">${discards.map(d=>tileHtml(d.tile,{small:true,riichi:d.riichi})).join('')||'<span class="muted">なし</span>'}</div>`;
+  return `<div class="tiles">${discards.map(d=>tileHtml(d.tile,{small:true,riichi:d.riichi,tsumogiri:d.tsumogiri})).join('')||'<span class="muted">なし</span>'}</div>`;
+}
+
+// 同意画面（WAITING）
+function drawWaiting(roomId, token, v){
+  const waitingText = v.waitingFor==='opponent_join' ? '相手の参加を待っています。相手用URLをLINEで送ってください。'
+    : v.waitingFor==='your_agreement' ? 'ルールを確認して、同意してください。双方が同意すると対局が始まります。'
+    : '相手の同意を待っています…';
+  app.innerHTML=`<div class="card">
+    <h2>対局開始前の確認</h2>
+    ${rulesHtml()}
+    <div class="agree-state">
+      <span class="agree-chip ${v.me.agreed?'done':''}">あなた: ${v.me.agreed?'同意済み':'未同意'}</span>
+      <span class="agree-chip ${v.opponent.agreed?'done':''}">相手（${esc(v.opponent.name)}）: ${!v.opponent.joined?'未参加':v.opponent.agreed?'同意済み':'未同意'}</span>
+    </div>
+    <p class="turn">${waitingText}</p>
+    <div class="actions">
+      <button id="agree" ${v.me.agreed?'disabled':''}>${v.me.agreed?'同意済み':'ルールに同意する'}</button>
+    </div>
+    <p class="err" id="err"></p>
+  </div>`;
+  const btn=document.getElementById('agree');
+  if(btn && !v.me.agreed) btn.onclick=async()=>{
+    btn.disabled=true;
+    try{ currentView=await api('POST',`/rooms/${roomId}/agree`,{p:token}); drawRoom(roomId,token,currentView); }
+    catch(e){ document.getElementById('err').textContent=e.message; btn.disabled=false; }
+  };
 }
 
 function drawRoom(roomId, token, v){
-  selectedIndex=-1;
-  if(v.status==='WAITING'){
-    app.innerHTML=`<div class="card"><h2>相手の参加を待っています…</h2>
-      <p class="muted">相手用URLをLINEで送ってください。参加すると自動で対局が始まります。</p>
-      <p>あなたの手牌</p>${tilesHtml(v.me.hand,{hand:true})}</div>`;
-    return;
-  }
+  selectedIndex=-1; selectedFromDrawn=false;
+  if(v.status==='WAITING'){ drawWaiting(roomId, token, v); return; }
   if(v.status==='FINISHED'){ drawResult(roomId, token, v); return; }
 
   const myTurn = v.phase==='discard' && v.turn===v.you;
@@ -225,6 +354,7 @@ function drawRoom(roomId, token, v){
         <span>ドラ表示: </span>${tileHtml(v.doraIndicator,{small:true})}
         <span>残り山: ${v.remainingWall}枚</span>
         <span>リーチ棒: ${v.riichiSticks}本</span>
+        <button class="sub" id="rules">ルール</button>
       </div>
       <p class="turn">${statusText}</p>
       <div class="actions">
@@ -239,9 +369,10 @@ function drawRoom(roomId, token, v){
       <div class="row"><strong>${esc(v.me.name)}${v.dealer===v.you?'（親）':''}</strong>
         <span>${v.me.score}点${v.me.riichi?' / リーチ中（ツモ切り固定）':''}</span></div>
       ${discardsHtml(v.me.discards)}
-      ${handHtml(v.me.hand, v.me.drawnTile, myTurn)}
-      ${v.me.drawnTile?`<p class="muted">枠付きがツモ牌: ${tileLabel(v.me.drawnTile)}</p>`:''}
+      ${handHtml(v, myTurn)}
+      <p class="muted">右端の「ツモ」印がツモ牌です。捨て牌の薄い牌はツモ切り、黄枠はリーチ宣言牌です。</p>
     </div>`;
+  document.getElementById('rules').onclick=showRulesDialog;
 
   const act=async(path,body)=>{
     try{ currentView=await api('POST',path,{p:token,...body}); riichiMode=false; drawRoom(roomId,token,currentView); }
@@ -249,18 +380,21 @@ function drawRoom(roomId, token, v){
   };
   if(myTurn){
     const discardBtn=document.getElementById('discard');
-    document.querySelectorAll('#hand .tile').forEach(el=>{
+    document.querySelectorAll('#hand .tile.clickable').forEach(el=>{
       el.onclick=()=>{
         document.querySelectorAll('#hand .tile').forEach(x=>x.classList.remove('selected'));
         el.classList.add('selected');
         selectedIndex=Number(el.dataset.index);
+        selectedFromDrawn=el.dataset.drawn==='1';
         discardBtn.disabled=false;
-        discardBtn.textContent='打牌: '+tileLabel(el.dataset.tile)+(riichiMode?'（リーチ）':'');
+        discardBtn.textContent='打牌: '+tileLabel(el.dataset.tile)
+          +(selectedFromDrawn?'（ツモ切り）':'')+(riichiMode?'（リーチ）':'');
       };
     });
     discardBtn.onclick=()=>{
-      const tile=v.me.hand[selectedIndex];
-      act(`/rooms/${roomId}/discard`,{tile, riichi:riichiMode});
+      const sorted=v.me.sortedHand||v.me.hand;
+      const tile=selectedFromDrawn?v.me.drawnTile:sorted[selectedIndex];
+      act(`/rooms/${roomId}/discard`,{tile, riichi:riichiMode, fromDrawn:selectedFromDrawn});
     };
     const rt=document.getElementById('riichiToggle');
     if(rt) rt.onclick=()=>{ riichiMode=!riichiMode; drawRoom(roomId,token,v); };
@@ -323,14 +457,14 @@ function drawResult(roomId, token, v){
     const nr=await api('POST','/rooms',{name:localStorage.getItem('mahjong_name')||'プレイヤー',playerId:pid,gameId:v.gameId});
     renderCreated(nr);
   };
-  // 牌譜再生: historyを1手ずつ表示
   const hist=v.history||[];
   let pos=hist.length;
-  const actionLabel={draw:'ツモ',discard:'打牌',riichi:'リーチ打牌',tsumo:'ツモ和了',ron:'ロン和了',pass:'パス',join:'参加',ryuukyoku:'流局'};
+  const actionLabel={draw:'ツモ',discard:'打牌',riichi:'リーチ打牌',tsumo:'ツモ和了',ron:'ロン和了',pass:'パス',join:'参加',agree:'ルール同意',start:'対局開始',ryuukyoku:'流局'};
+  const histLine=(h)=>`${h.tile?tileLabel(h.tile):''}${h.tsumogiri?'（ツモ切り）':''}`;
   const renderReplay=()=>{
     const rows=hist.slice(0,pos).map(h=>{
       const who=h.player===null?'':(h.player===v.you?'あなた':'相手');
-      return `<tr><td>${h.seq}</td><td>${who}</td><td>${actionLabel[h.action]||h.action}</td><td>${h.tile?tileLabel(h.tile):''}</td></tr>`;
+      return `<tr><td>${h.seq}</td><td>${who}</td><td>${actionLabel[h.action]||h.action}</td><td>${histLine(h)}</td></tr>`;
     }).join('');
     document.getElementById('replay').innerHTML=`<table><tr><th>#</th><th>プレイヤー</th><th>行動</th><th>牌</th></tr>${rows}</table>`;
     document.getElementById('replayPos').textContent=`${pos} / ${hist.length}手`;
@@ -340,7 +474,7 @@ function drawResult(roomId, token, v){
   document.getElementById('next').onclick=()=>{ pos=Math.min(hist.length,pos+1); renderReplay(); };
   document.getElementById('export').onclick=async()=>{
     const text=`ゲームID: ${v.gameId}\n`+hist.map(h=>
-      `${h.seq}. ${h.player===null?'':(h.player===v.you?'あなた':'相手')} ${actionLabel[h.action]||h.action} ${h.tile?tileLabel(h.tile):''}`).join('\n');
+      `${h.seq}. ${h.player===null?'':(h.player===v.you?'あなた':'相手')} ${actionLabel[h.action]||h.action} ${histLine(h)}`).join('\n');
     await navigator.clipboard.writeText(text);
     document.getElementById('export').textContent='コピーしました';
   };

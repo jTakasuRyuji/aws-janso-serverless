@@ -148,9 +148,9 @@ function createRoom({ roomId, gameId, tokens, creatorName, creatorPlayerId, invi
     phase: null, // 'discard' | 'ron'
     players: [
       { token: tokens[0], name: creatorName || 'プレイヤー1', playerId: creatorPlayerId || null,
-        hand: sortHand(hands[0]), discards: [], riichi: false, score: 25000, joined: true },
+        hand: sortHand(hands[0]), discards: [], riichi: false, score: 25000, joined: true, agreed: false },
       { token: tokens[1], name: 'プレイヤー2', playerId: null,
-        hand: sortHand(hands[1]), discards: [], riichi: false, score: 25000, joined: false },
+        hand: sortHand(hands[1]), discards: [], riichi: false, score: 25000, joined: false, agreed: false },
     ],
     wall,
     wallIndex: idx,
@@ -218,13 +218,34 @@ function advanceAfterDiscard(room, discarderIdx) {
 // ---------- アクション ----------
 function joinRoom(room, { name, playerId }) {
   if (room.status !== 'WAITING') throw new GameError(409, '対局は既に開始しています');
+  if (room.players[1].joined) return room; // 再参加は冪等
   room.players[1].joined = true;
   if (name) room.players[1].name = String(name).slice(0, 20);
   if (playerId) room.players[1].playerId = playerId;
-  room.status = 'PLAYING';
   record(room, { player: 1, action: 'join' });
-  drawTile(room, room.dealer); // 親が14枚目をツモ
+  maybeStart(room);
   return room;
+}
+
+/** ルール同意。双方が参加済みかつ同意済みになった時点で配牌・開始する */
+function agreeRoom(room, playerIdx) {
+  if (room.status === 'FINISHED') throw new GameError(409, '対局は終了しています');
+  if (room.status === 'PLAYING') return room; // 開始後は冪等
+  if (!room.players[playerIdx].joined) throw new GameError(409, '先に参加してください');
+  if (!room.players[playerIdx].agreed) {
+    room.players[playerIdx].agreed = true;
+    record(room, { player: playerIdx, action: 'agree' });
+  }
+  maybeStart(room);
+  return room;
+}
+
+function maybeStart(room) {
+  if (room.status !== 'WAITING') return;
+  if (!room.players.every((p) => p.joined && p.agreed)) return;
+  room.status = 'PLAYING';
+  record(room, { player: null, action: 'start' });
+  drawTile(room, room.dealer); // 親が14枚目をツモ
 }
 
 function canRon(room, playerIdx, tile) {
@@ -244,7 +265,7 @@ function canRon(room, playerIdx, tile) {
   });
 }
 
-function discard(room, playerIdx, { tile, riichi = false }) {
+function discard(room, playerIdx, { tile, riichi = false, fromDrawn }) {
   if (room.status !== 'PLAYING') throw new GameError(409, '対局中ではありません');
   if (room.phase !== 'discard' || room.turn !== playerIdx) throw new GameError(409, 'あなたの手番ではありません');
   const p = room.players[playerIdx];
@@ -262,10 +283,15 @@ function discard(room, playerIdx, { tile, riichi = false }) {
     p.score -= 1000;
     room.riichiSticks += 1;
   }
-  p.discards.push({ tile, riichi: !!riichi });
-  room.lastDiscard = { player: playerIdx, tile };
+  // ツモ切り判定: クライアントが「ツモ牌スロットから切った」と明示すればそれを正とし、
+  // 明示がなければツモ牌と同種の打牌をツモ切りとみなす（同種牌が手牌にある場合の手出しと区別するため）
+  const tsumogiri = fromDrawn === true ? tile === room.drawnTile
+    : fromDrawn === false ? false
+    : tile === room.drawnTile;
+  p.discards.push({ tile, riichi: !!riichi, tsumogiri });
+  room.lastDiscard = { player: playerIdx, tile, tsumogiri };
   room.drawnTile = null;
-  record(room, { player: playerIdx, action: riichi ? 'riichi' : 'discard', tile });
+  record(room, { player: playerIdx, action: riichi ? 'riichi' : 'discard', tile, tsumogiri });
 
   const opponent = 1 - playerIdx;
   if (canRon(room, opponent, tile)) {
@@ -370,13 +396,20 @@ function playerView(room, playerIdx) {
     riichiSticks: room.riichiSticks,
     me: {
       name: me.name, hand: sortHand(me.hand), discards: me.discards,
-      riichi: me.riichi, score: me.score, joined: me.joined,
+      // ツモ牌を除いた理牌済み手牌（フロントはツモ牌を右端に分離表示する）
+      sortedHand: myTurn ? sortHand(me.hand.filter((_, i) => i !== me.hand.lastIndexOf(room.drawnTile))) : sortHand(me.hand),
+      riichi: me.riichi, score: me.score, joined: me.joined, agreed: !!me.agreed,
       drawnTile: myTurn ? room.drawnTile : null,
     },
     opponent: {
       name: opp.name, handCount: opp.hand.length, discards: opp.discards,
-      riichi: opp.riichi, score: opp.score, joined: opp.joined,
+      riichi: opp.riichi, score: opp.score, joined: opp.joined, agreed: !!opp.agreed,
     },
+    // WAITING中の待ち理由: opponent_join | your_agreement | opponent_agreement
+    waitingFor: room.status !== 'WAITING' ? null
+      : !opp.joined ? 'opponent_join'
+      : !me.agreed ? 'your_agreement'
+      : 'opponent_agreement',
     lastDiscard: room.lastDiscard,
     canTsumo,
     canRon: room.phase === 'ron' && room.pendingRon && room.pendingRon.player === playerIdx,
@@ -392,6 +425,6 @@ function playerView(room, playerIdx) {
 module.exports = {
   buildTiles, shuffledWall, generateGameId, hashSeed, mulberry32,
   sortHand, shanten, waitingTiles, evaluateWin, riichiDiscardOptions,
-  createRoom, joinRoom, discard, declareWin, passRon, canRon,
+  createRoom, joinRoom, agreeRoom, discard, declareWin, passRon, canRon,
   playerView, remainingWall, GameError,
 };

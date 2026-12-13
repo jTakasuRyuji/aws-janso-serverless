@@ -209,6 +209,12 @@ Resources:
             ApiId: !Ref MahjongHttpApi
             Path: /rooms/{roomId}/join
             Method: POST
+        AgreeRoom:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref MahjongHttpApi
+            Path: /rooms/{roomId}/agree
+            Method: POST
         Discard:
           Type: HttpApi
           Properties:
