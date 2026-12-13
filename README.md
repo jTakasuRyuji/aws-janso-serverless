@@ -23,6 +23,8 @@
 - **ファミコン麻雀風の牌**: 縦長のピクセル調牌をCSS/SVGで描画しています
   （雰囲気を参考にした新規デザインで、画像素材は使っていません）。
   ツモ牌は右端に分離表示、ツモ切りは捨て牌で薄く表示します。
+  牌の見本は [docs/tiles.md](docs/tiles.md) を参照してください
+  （プレイ中と同じSVGアセットを表示しています）。
 - **スマホでもPCでも**: 横向き／PCは手牌を横一列、スマホ縦向きは手牌を2段に
   折り返して大きく表示します。
 
@@ -69,6 +71,8 @@
 | `scripts/simulate.js` | 和了率・鳴き発生率シミュレーション |
 | `scripts/deploy.sh` | デプロイスクリプト |
 | `docs/HowToDeploy.md` | デプロイ手順（CloudShell含む） |
+| `docs/tiles.md` | 麻雀牌イメージ（プレイ中と同じSVGアセットの見本） |
+| `docs/assets/tiles/` | 牌SVGアセット（`scripts/generate-tile-svgs.js` で生成） |
 
 API:
 
