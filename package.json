@@ -1,0 +1,11 @@
+{
+  "description": "二人打ち麻雀（一局戦）サーバレスアプリ",
+  "license": "MIT",
+  "name": "mahjong-2p",
+  "private": true,
+  "scripts": {
+    "simulate": "node scripts/simulate.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "version": "1.0.0"
+}

@@ -1,0 +1,15 @@
+{
+  "name": "mahjong-2p-backend",
+  "version": "1.0.0",
+  "description": "二人打ち麻雀（一局戦）Lambdaバックエンド",
+  "main": "app.js",
+  "license": "MIT",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1189.0",
+    "@aws-sdk/lib-dynamodb": "^3.1189.0",
+    "@kobalab/majiang-core": "^1.4.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

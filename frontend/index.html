@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>二人打ち麻雀（一局戦）</title>
+<script src="/config.js" onerror="window.MAHJONG_CONFIG = window.MAHJONG_CONFIG || {};"></script>
+<style>
+  :root { --bg:#14532d; --panel:#166534; --tile:#fffbeb; --tile-border:#a8a29e; --accent:#f59e0b; --text:#f5f5f4; --muted:#d6d3d1; --danger:#dc2626; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width:720px; margin:0 auto; padding:12px; }
+  h1 { font-size:1.25rem; margin:8px 0; }
+  .card { background:var(--panel); border-radius:12px; padding:14px; margin:10px 0; }
+  button { font-size:1rem; padding:10px 16px; border:none; border-radius:8px; background:var(--accent); color:#1c1917; font-weight:700; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:default; }
+  button.sub { background:#e7e5e4; }
+  button.danger { background:var(--danger); color:#fff; }
+  input[type=text] { font-size:1rem; padding:9px; border-radius:8px; border:1px solid var(--tile-border); width:100%; margin:6px 0; }
+  .tiles { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0; }
+  .tile { background:var(--tile); color:#1c1917; border:1px solid var(--tile-border); border-bottom-width:3px; border-radius:6px;
+          min-width:40px; height:52px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:.95rem; padding:2px; }
+  .tile.small { min-width:32px; height:42px; font-size:.8rem; }
+  .tile.red { color:#dc2626; }
+  .tile.selected { outline:3px solid var(--accent); transform:translateY(-6px); }
+  .tile.riichi-discard { background:#fde68a; }
+  .tile.clickable { cursor:pointer; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+  .muted { color:var(--muted); font-size:.9rem; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; }
+  .urlbox { word-break:break-all; background:#052e16; padding:10px; border-radius:8px; font-size:.85rem; }
+  .turn { font-weight:700; color:var(--accent); }
+  table { border-collapse:collapse; width:100%; }
+  td,th { border-bottom:1px solid #15803d; padding:6px; text-align:left; }
+  .err { color:#fecaca; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🀄 二人打ち麻雀（一局戦）</h1>
+  <div id="app">読み込み中…</div>
+</div>
+<script>
+'use strict';
+const API = (window.MAHJONG_CONFIG && window.MAHJONG_CONFIG.apiEndpoint) || localStorage.getItem('mahjong_api') || '';
+const app = document.getElementById('app');
+const HONOR = {1:'東',2:'南',3:'西',4:'北',5:'白',6:'發',7:'中'};
+function tileLabel(t){
+  if(!t) return '';
+  const n=t[0], s=t[1];
+  if(s==='z') return HONOR[n];
+  const suit={m:'萬',p:'筒',s:'索'}[s];
+  return (n==='0'?'赤5':n)+suit;
+}
+function tileHtml(t, opts={}){
+  const cls=['tile', opts.small?'small':'', t[0]==='0'?'red':'', opts.selected?'selected':'', opts.riichi?'riichi-discard':'', opts.clickable?'clickable':''].join(' ');
+  const data = opts.index!==undefined?` data-index="${opts.index}" data-tile="${t}"`:'';
+  return `<div class="${cls}"${data}>${tileLabel(t)}</div>`;
+}
+function tilesHtml(tiles, opts={}){ return `<div class="tiles">${tiles.map((t,i)=>tileHtml(t,{...opts,index:i})).join('')}</div>`; }
+function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+async function api(method, path, body){
+  const res = await fetch(API+path, {method, headers:{'Content-Type':'application/json'}, body: body?JSON.stringify(body):undefined});
+  const data = await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(data.error||('HTTP '+res.status));
+  return data;
+}
+
+// ---------- プレイヤーID・戦績 ----------
+async function ensurePlayer(){
+  let pid = localStorage.getItem('mahjong_player_id');
+  if(!pid){
+    const p = await api('POST','/players',{name: localStorage.getItem('mahjong_name')||'プレイヤー'});
+    pid = p.playerId;
+    localStorage.setItem('mahjong_player_id', pid);
+  }
+  return pid;
+}
+async function statsHtml(){
+  const pid = localStorage.getItem('mahjong_player_id');
+  if(!pid) return '<p class="muted">戦績: 未登録（対局を作る／参加すると自動登録されます）</p>';
+  try{
+    const p = await api('GET','/players/'+encodeURIComponent(pid));
+    return `<p>戦績: ${p.games}戦 ${p.wins}勝 ${p.losses}敗 ${p.draws}分` +
+      (p.winRate!==null?`（勝率 ${p.winRate}%）`:'') + '</p>';
+  }catch(e){ return '<p class="muted">戦績を取得できませんでした</p>'; }
+}
+
+// ---------- ルーム作成画面 ----------
+async function renderHome(){
+  const name = localStorage.getItem('mahjong_name')||'';
+  app.innerHTML = `
+    <div class="card">
+      <p>URLをLINEで共有して、二人で一局戦。鳴きなし・リーチ/ツモ/ロンのみ、赤ドラあり。</p>
+      <label>名前 <input type="text" id="name" maxlength="20" value="${esc(name)}" placeholder="プレイヤー"></label>
+      <label>ゲームID指定（任意・再戦用、英数字8文字） <input type="text" id="gameId" maxlength="8" placeholder="例: ABCD2345"></label>
+      <div class="actions"><button id="create">対局を作る</button></div>
+      <div id="stats"></div>
+      <p class="err" id="err"></p>
+    </div>`;
+  document.getElementById('stats').innerHTML = await statsHtml();
+  document.getElementById('create').onclick = async ()=>{
+    const err=document.getElementById('err'); err.textContent='';
+    try{
+      const nm=document.getElementById('name').value.trim()||'プレイヤー';
+      localStorage.setItem('mahjong_name', nm);
+      const pid=await ensurePlayer();
+      const gid=document.getElementById('gameId').value.trim().toUpperCase();
+      const r=await api('POST','/rooms',{name:nm, playerId:pid, gameId:gid||undefined});
+      renderCreated(r);
+    }catch(e){ err.textContent=e.message; }
+  };
+}
+function roomUrl(roomId, token){ return `${location.origin}/room/${roomId}?p=${encodeURIComponent(token)}`; }
+function renderCreated(r){
+  const mine=roomUrl(r.roomId,r.player1Token), theirs=roomUrl(r.roomId,r.player2Token);
+  app.innerHTML=`
+    <div class="card">
+      <h2>対局を作成しました</h2>
+      <p>相手用URLをLINEで送ってください。相手が参加すると対局が始まります（あなたが親です）。</p>
+      <p class="muted">相手用URL</p><div class="urlbox">${esc(theirs)}</div>
+      <div class="actions">
+        <button id="copy">相手用URLをコピー</button>
+        <button class="sub" id="go">自分の画面へ</button>
+      </div>
+      <p class="muted">自分用URL</p><div class="urlbox">${esc(mine)}</div>
+    </div>`;
+  document.getElementById('copy').onclick=async()=>{ await navigator.clipboard.writeText(theirs); document.getElementById('copy').textContent='コピーしました'; };
+  document.getElementById('go').onclick=()=>{ location.href=mine; };
+}
+
+// ---------- 対局画面 ----------
+let pollTimer=null, selectedIndex=-1, riichiMode=false, currentView=null;
+async function renderRoom(roomId, token){
+  // 参加（プレイヤー2）: WAITINGならjoinを試みる
+  let view = await api('GET',`/rooms/${roomId}?p=${encodeURIComponent(token)}`);
+  if(view.status==='WAITING' && view.you===1){
+    const pid=await ensurePlayer().catch(()=>null);
+    view = await api('POST',`/rooms/${roomId}/join`,{p:token, name:localStorage.getItem('mahjong_name')||'プレイヤー2', playerId:pid});
+  }
+  currentView=view;
+  drawRoom(roomId, token, view);
+  clearInterval(pollTimer);
+  pollTimer=setInterval(async()=>{
+    try{
+      const v=await api('GET',`/rooms/${roomId}?p=${encodeURIComponent(token)}`);
+      if(JSON.stringify(v)!==JSON.stringify(currentView)){ currentView=v; drawRoom(roomId,token,v); }
+    }catch(e){ /* ポーリング失敗は次回に任せる */ }
+  },2000);
+}
+
+function discardsHtml(discards){
+  return `<div class="tiles">${discards.map(d=>tileHtml(d.tile,{small:true,riichi:d.riichi})).join('')||'<span class="muted">なし</span>'}</div>`;
+}
+
+function drawRoom(roomId, token, v){
+  selectedIndex=-1;
+  if(v.status==='WAITING'){
+    app.innerHTML=`<div class="card"><h2>相手の参加を待っています…</h2>
+      <p class="muted">相手用URLをLINEで送ってください。参加すると自動で対局が始まります。</p>
+      <p>あなたの手牌</p>${tilesHtml(v.me.hand)}</div>`;
+    return;
+  }
+  if(v.status==='FINISHED'){ drawResult(roomId, token, v); return; }
+
+  const myTurn = v.phase==='discard' && v.turn===v.you;
+  const statusText = v.canRon ? 'ロンできます！' :
+    myTurn ? 'あなたの番です（牌を選んで打牌）' :
+    v.phase==='ron' ? '相手のロン応答待ち…' : '相手の番です…';
+  app.innerHTML=`
+    <div class="card">
+      <div class="row"><strong>${esc(v.opponent.name)}${v.dealer!==v.you?'（親）':''}</strong>
+        <span>${v.opponent.score}点 / 手牌${v.opponent.handCount}枚${v.opponent.riichi?' / リーチ中':''}</span></div>
+      ${discardsHtml(v.opponent.discards)}
+    </div>
+    <div class="card">
+      <div class="row">
+        <span>ドラ表示: </span>${tileHtml(v.doraIndicator,{small:true})}
+        <span>残り山: ${v.remainingWall}枚</span>
+        <span>リーチ棒: ${v.riichiSticks}本</span>
+      </div>
+      <p class="turn">${statusText}</p>
+      <div class="actions">
+        ${v.canTsumo?'<button class="danger" id="tsumo">ツモ</button>':''}
+        ${v.canRon?'<button class="danger" id="ron">ロン</button><button class="sub" id="pass">パス</button>':''}
+        ${myTurn && v.riichiOptions.length && !v.me.riichi?`<button class="sub" id="riichiToggle">${riichiMode?'リーチ宣言中（打牌で確定）':'リーチ宣言'}</button>`:''}
+        ${myTurn?'<button id="discard" disabled>打牌</button>':''}
+      </div>
+      <p class="err" id="err"></p>
+    </div>
+    <div class="card">
+      <div class="row"><strong>${esc(v.me.name)}${v.dealer===v.you?'（親）':''}</strong>
+        <span>${v.me.score}点${v.me.riichi?' / リーチ中（ツモ切り固定）':''}</span></div>
+      ${discardsHtml(v.me.discards)}
+      <div class="tiles" id="hand">
+        ${v.me.hand.map((t,i)=>tileHtml(t,{index:i,clickable:myTurn})).join('')}
+      </div>
+      ${v.me.drawnTile?`<p class="muted">ツモ牌: ${tileLabel(v.me.drawnTile)}</p>`:''}
+    </div>`;
+
+  const act=async(path,body)=>{
+    try{ currentView=await api('POST',path,{p:token,...body}); riichiMode=false; drawRoom(roomId,token,currentView); }
+    catch(e){ document.getElementById('err').textContent=e.message; }
+  };
+  if(myTurn){
+    const discardBtn=document.getElementById('discard');
+    document.querySelectorAll('#hand .tile').forEach(el=>{
+      el.onclick=()=>{
+        document.querySelectorAll('#hand .tile').forEach(x=>x.classList.remove('selected'));
+        el.classList.add('selected');
+        selectedIndex=Number(el.dataset.index);
+        discardBtn.disabled=false;
+        discardBtn.textContent='打牌: '+tileLabel(el.dataset.tile)+(riichiMode?'（リーチ）':'');
+      };
+    });
+    discardBtn.onclick=()=>{
+      const tile=v.me.hand[selectedIndex];
+      act(`/rooms/${roomId}/discard`,{tile, riichi:riichiMode});
+    };
+    const rt=document.getElementById('riichiToggle');
+    if(rt) rt.onclick=()=>{ riichiMode=!riichiMode; drawRoom(roomId,token,v); };
+  }
+  const tsumo=document.getElementById('tsumo'); if(tsumo) tsumo.onclick=()=>act(`/rooms/${roomId}/win`,{});
+  const ron=document.getElementById('ron'); if(ron) ron.onclick=()=>act(`/rooms/${roomId}/win`,{});
+  const pass=document.getElementById('pass'); if(pass) pass.onclick=()=>act(`/rooms/${roomId}/pass`,{});
+}
+
+// ---------- 結果画面・牌譜再生 ----------
+function drawResult(roomId, token, v){
+  clearInterval(pollTimer);
+  const r=v.result;
+  let title, detail='';
+  if(r.type==='ryuukyoku'){
+    title='流局';
+    detail=`<p>聴牌: あなた ${r.tenpai[v.you]?'聴牌':'不聴'} / 相手 ${r.tenpai[1-v.you]?'聴牌':'不聴'}（点棒移動なし）</p>`+
+      `<p>あなたの手牌</p>${tilesHtml(r.hands[v.you])}<p>相手の手牌</p>${tilesHtml(r.hands[1-v.you])}`;
+  }else{
+    const iWon=r.winner===v.you;
+    title=(r.type==='tsumo'?'ツモ':'ロン')+'和了 — '+(iWon?'あなたの勝ち':'相手の勝ち');
+    detail=`<p>和了牌: ${tileLabel(r.winTile)} / ${r.fu}符 ${r.fanshu}翻 ${r.defen}点`+
+      (r.riichiSticks?`（リーチ棒${r.riichiSticks}本含む）`:'')+'</p>'+
+      (r.uraIndicator?`<p>裏ドラ表示: ${tileLabel(r.uraIndicator)}</p>`:'')+
+      `<table>${r.hupai.map(h=>`<tr><td>${esc(h.name)}</td><td>${h.fanshu}翻</td></tr>`).join('')}</table>`+
+      `<p>和了手牌</p>${tilesHtml(r.hand)}`;
+  }
+  app.innerHTML=`
+    <div class="card">
+      <h2>${title}</h2>
+      ${detail}
+      <p>最終点数: あなた ${r.scores[v.you]}点 / 相手 ${r.scores[1-v.you]}点</p>
+      <p>ゲームID: <strong>${esc(v.gameId)}</strong>（同じIDで再戦すると同じ牌山になります）</p>
+      <div id="stats"></div>
+      <div class="actions">
+        <button id="invite">次の人を誘う（新規対局）</button>
+        <button class="sub" id="rematch">同じゲームIDで再戦</button>
+        <button class="sub" id="home">トップへ</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>牌譜再生</h3>
+      <div id="replay"></div>
+      <div class="actions">
+        <button class="sub" id="prev">◀ 戻る</button>
+        <span id="replayPos"></span>
+        <button class="sub" id="next">進む ▶</button>
+        <button class="sub" id="export">テキスト書き出し</button>
+      </div>
+    </div>`;
+  statsHtml().then(h=>{ document.getElementById('stats').innerHTML=h; });
+  document.getElementById('home').onclick=()=>{ location.href='/'; };
+  document.getElementById('invite').onclick=async()=>{
+    const pid=localStorage.getItem('mahjong_player_id');
+    const nr=await api('POST','/rooms',{name:localStorage.getItem('mahjong_name')||'プレイヤー',playerId:pid,invitedBy:pid});
+    renderCreated(nr);
+  };
+  document.getElementById('rematch').onclick=async()=>{
+    const pid=localStorage.getItem('mahjong_player_id');
+    const nr=await api('POST','/rooms',{name:localStorage.getItem('mahjong_name')||'プレイヤー',playerId:pid,gameId:v.gameId});
+    renderCreated(nr);
+  };
+  // 牌譜再生: historyを1手ずつ表示
+  const hist=v.history||[];
+  let pos=hist.length;
+  const actionLabel={draw:'ツモ',discard:'打牌',riichi:'リーチ打牌',tsumo:'ツモ和了',ron:'ロン和了',pass:'パス',join:'参加',ryuukyoku:'流局'};
+  const renderReplay=()=>{
+    const rows=hist.slice(0,pos).map(h=>{
+      const who=h.player===null?'':(h.player===v.you?'あなた':'相手');
+      return `<tr><td>${h.seq}</td><td>${who}</td><td>${actionLabel[h.action]||h.action}</td><td>${h.tile?tileLabel(h.tile):''}</td></tr>`;
+    }).join('');
+    document.getElementById('replay').innerHTML=`<table><tr><th>#</th><th>プレイヤー</th><th>行動</th><th>牌</th></tr>${rows}</table>`;
+    document.getElementById('replayPos').textContent=`${pos} / ${hist.length}手`;
+  };
+  renderReplay();
+  document.getElementById('prev').onclick=()=>{ pos=Math.max(0,pos-1); renderReplay(); };
+  document.getElementById('next').onclick=()=>{ pos=Math.min(hist.length,pos+1); renderReplay(); };
+  document.getElementById('export').onclick=async()=>{
+    const text=`ゲームID: ${v.gameId}\n`+hist.map(h=>
+      `${h.seq}. ${h.player===null?'':(h.player===v.you?'あなた':'相手')} ${actionLabel[h.action]||h.action} ${h.tile?tileLabel(h.tile):''}`).join('\n');
+    await navigator.clipboard.writeText(text);
+    document.getElementById('export').textContent='コピーしました';
+  };
+}
+
+// ---------- ルーティング ----------
+(async()=>{
+  if(!API){
+    app.innerHTML=`<div class="card"><p>APIエンドポイントが未設定です。デプロイ後に生成される config.js を配置するか、以下に入力してください。</p>
+      <input type="text" id="api" placeholder="https://xxxx.execute-api.ap-northeast-1.amazonaws.com">
+      <div class="actions"><button id="save">保存して再読み込み</button></div></div>`;
+    document.getElementById('save').onclick=()=>{
+      localStorage.setItem('mahjong_api',document.getElementById('api').value.trim());
+      location.reload();
+    };
+    return;
+  }
+  const m=location.pathname.match(/^\/room\/([^/]+)$/);
+  const token=new URLSearchParams(location.search).get('p');
+  try{
+    if(m&&token) await renderRoom(m[1],token);
+    else await renderHome();
+  }catch(e){
+    app.innerHTML=`<div class="card"><p class="err">${esc(e.message)}</p><div class="actions"><button onclick="location.href='/'">トップへ</button></div></div>`;
+  }
+})();
+</script>
+</body>
+</html>
