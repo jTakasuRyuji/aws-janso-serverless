@@ -49,6 +49,8 @@
 
 ## 構成
 
+![雀荘サーバレス テクノロジースタック](docs/assets/architecture.svg)
+
 ```
 [スマホ/PCブラウザ] --HTTPS--> [CloudFront] --> [S3: frontend/index.html]
         |

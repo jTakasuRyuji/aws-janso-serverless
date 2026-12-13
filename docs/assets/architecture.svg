@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" role="img" aria-labelledby="title desc">
+  <title id="title">雀荘サーバレス テクノロジースタック</title>
+  <desc id="desc">スマホとPCのブラウザからCloudFront経由でS3のフロントエンドを配信し、API Gateway HTTP APIからLambda Node.js 22を呼び、DynamoDBにルームとプレイヤーを保存するサーバーレス構成図</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#5b6b7a"/>
+    </marker>
+    <style>
+      .bg { fill: #f7f9f7; }
+      .panel { fill: #ffffff; stroke: #c9d4cc; stroke-width: 2; }
+      .panel-aws { fill: #fff8ee; stroke: #e8a33d; stroke-width: 2; }
+      .box { fill: #ffffff; stroke: #9db3a4; stroke-width: 2; }
+      .box-front { fill: #eef6ff; stroke: #4a7fb5; }
+      .box-api { fill: #f3efff; stroke: #7a5fb5; }
+      .box-lambda { fill: #fff3e0; stroke: #d97b16; }
+      .box-db { fill: #eafaf1; stroke: #2e8b57; }
+      .box-client { fill: #fdf2f2; stroke: #b54a4a; }
+      .t { font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif; fill: #1f2a24; }
+      .title { font-size: 26px; font-weight: 700; }
+      .subtitle { font-size: 14px; fill: #5b6b7a; }
+      .head { font-size: 19px; font-weight: 700; }
+      .sub { font-size: 13px; fill: #46554c; }
+      .small { font-size: 12px; fill: #5b6b7a; }
+      .label { font-size: 13px; font-weight: 700; fill: #33413a; }
+      .line { stroke: #5b6b7a; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
+      .line-both { stroke: #5b6b7a; stroke-width: 2.5; fill: none; marker-start: url(#arrow); marker-end: url(#arrow); }
+      .dashed { stroke-dasharray: 7 6; }
+    </style>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="960" height="560" rx="18"/>
+  <text class="t title" x="40" y="52">雀荘サーバレス テクノロジースタック</text>
+  <text class="t subtitle" x="40" y="78">常時起動サーバーなし。遊んだ分だけ課金されるサーバーレス構成（ap-northeast-1）</text>
+
+  <!-- AWS panel -->
+  <rect class="panel-aws" x="330" y="104" width="590" height="392" rx="16"/>
+  <text class="t label" x="354" y="134">AWS（SAM / CloudFormation でデプロイ）</text>
+
+  <!-- Client -->
+  <rect class="box box-client" x="40" y="196" width="210" height="176" rx="14"/>
+  <text class="t head" x="145" y="232" text-anchor="middle">ブラウザ</text>
+  <text class="t sub" x="145" y="258" text-anchor="middle">スマホ / PC</text>
+  <text class="t sub" x="145" y="284" text-anchor="middle">単一HTML + CSS/SVG</text>
+  <text class="t sub" x="145" y="306" text-anchor="middle">ピクセル牌を描画</text>
+  <text class="t small" x="145" y="338" text-anchor="middle">2秒ポーリングで同期</text>
+  <text class="t small" x="145" y="356" text-anchor="middle">localStorage: プレイヤーID</text>
+
+  <!-- CloudFront -->
+  <rect class="box box-front" x="360" y="156" width="240" height="104" rx="14"/>
+  <text class="t head" x="480" y="192" text-anchor="middle">CloudFront</text>
+  <text class="t sub" x="480" y="218" text-anchor="middle">HTTPS配信・キャッシュ</text>
+  <text class="t small" x="480" y="240" text-anchor="middle">*.cloudfront.net</text>
+
+  <!-- S3 -->
+  <rect class="box box-front" x="656" y="156" width="240" height="104" rx="14"/>
+  <text class="t head" x="776" y="192" text-anchor="middle">Amazon S3</text>
+  <text class="t sub" x="776" y="218" text-anchor="middle">frontend/index.html</text>
+  <text class="t small" x="776" y="240" text-anchor="middle">config.js（API URL）</text>
+
+  <!-- API Gateway -->
+  <rect class="box box-api" x="360" y="316" width="240" height="104" rx="14"/>
+  <text class="t head" x="480" y="352" text-anchor="middle">API Gateway</text>
+  <text class="t sub" x="480" y="378" text-anchor="middle">HTTP API</text>
+  <text class="t small" x="480" y="400" text-anchor="middle">/rooms /players</text>
+
+  <!-- Lambda -->
+  <rect class="box box-lambda" x="656" y="316" width="240" height="104" rx="14"/>
+  <text class="t head" x="776" y="352" text-anchor="middle">Lambda</text>
+  <text class="t sub" x="776" y="378" text-anchor="middle">Node.js 22 / arm64</text>
+  <text class="t small" x="776" y="400" text-anchor="middle">対局ロジック・秘匿ビュー</text>
+
+  <!-- DynamoDB -->
+  <rect class="box box-db" x="508" y="448" width="388" height="36" rx="10" transform="translate(0,-6)"/>
+  <text class="t sub" x="702" y="466" text-anchor="middle">DynamoDB: MahjongRooms / MahjongPlayers（TTL 1年）</text>
+
+  <!-- Arrows -->
+  <path class="line" d="M 250 238 L 354 214"/>
+  <text class="t label" x="272" y="214">HTTPS</text>
+  <path class="line" d="M 600 208 L 650 208"/>
+  <path class="line-both" d="M 250 330 L 354 356"/>
+  <text class="t label" x="272" y="362">HTTPS / JSON</text>
+  <path class="line-both" d="M 600 368 L 650 368"/>
+  <path class="line-both" d="M 776 420 L 776 438"/>
+
+  <text class="t small" x="40" y="530">デプロイ: AWS SAM（template.yaml）＋ scripts/deploy.sh ／ テスト: node:test ／ ライセンス: MIT</text>
+</svg>
