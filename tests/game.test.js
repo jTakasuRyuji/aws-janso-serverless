@@ -156,9 +156,9 @@ test('一局通し: ランダム打牌で必ず終了し、historyと結果が�
   const room = startRoom(makeRoom('FULLGAME'));
   let guard = 0;
   while (room.status === 'PLAYING' && guard++ < 500) {
-    if (room.phase === 'ron') {
-      try { game.declareWin(room, room.pendingRon.player); }
-      catch { game.passRon(room, room.pendingRon.player); }
+    if (room.phase === 'call') {
+      if (room.pendingCall.canRon) game.declareWin(room, room.pendingCall.player);
+      else game.passCall(room, room.pendingCall.player);
     } else {
       const idx = room.turn;
       const view = game.playerView(room, idx);
@@ -230,4 +230,215 @@ test('ツモ切り記録: 手出しはtsumogiriにならない（同種牌でも
   const room3 = startRoom(makeRoom('TEDASHI3'));
   game.discard(room3, 0, { tile: room3.drawnTile });
   assert.equal(room3.players[0].discards[0].tsumogiri, true);
+});
+
+// ---------- Issues #4・#5: 鳴き・連戦 ----------
+/** 対局中ルームの手牌等を差し替えて鳴きシナリオを作る */
+function scenarioRoom({ hands, turn = 0, drawnTile = null, riichi = [false, false] }) {
+  const room = startRoom(makeRoom('SCENARIO'));
+  room.players[0].hand = game.sortHand(hands[0]);
+  room.players[1].hand = game.sortHand(hands[1]);
+  room.players[0].riichi = riichi[0];
+  room.players[1].riichi = riichi[1];
+  room.turn = turn;
+  room.phase = 'discard';
+  room.drawnTile = drawnTile;
+  room.pendingCall = null;
+  room.kuikae = [];
+  return room;
+}
+
+test('鳴き: ポンして食いタンでロン和了できる（門前役は付かない）', () => {
+  // 副露手の和了判定: 234p 345s 67s 55s + ポン888p、8sロン → 断幺九のみ
+  const ev = game.evaluateWin({
+    hand: ['2p','3p','4p','3s','4s','5s','6s','7s','5s','5s'],
+    melds: [{ type: 'pon', tiles: ['8p','8p','8p'], calledTile: '8p', from: 0 }],
+    winTile: '8s', tsumo: false, riichi: false, isDealer: false,
+    doraIndicator: '1z', uraIndicator: null,
+  });
+  assert.ok(ev);
+  assert.ok(ev.hupai.some((h) => h.name === '断幺九'));
+  assert.ok(!ev.hupai.some((h) => h.name === '門前清自摸和' || h.name === '平和' || h.name === '立直'));
+});
+
+test('鳴き: ポン→打牌で手番が進み、食い替えは拒否、副露がビューに出る', () => {
+  const room = scenarioRoom({
+    hands: [
+      ['1m','2p','3p','4p','6p','7p','8p','2s','3s','4s','6s','7s','9s','5p'],
+      ['5p','5p','1p','1p','9p','9p','1s','9s','1z','2z','3z','4z','9m'],
+    ],
+    drawnTile: '5p',
+  });
+  game.discard(room, 0, { tile: '5p', fromDrawn: true });
+  assert.equal(room.phase, 'call');
+  const view1 = game.playerView(room, 1);
+  assert.ok(view1.callOptions.pon);
+  assert.equal(view1.callOptions.tile, '5p');
+  // 判断中は相手（捨てた側）の手番が進まない
+  assert.throws(() => game.discard(room, 0, { tile: '1m' }), /手番/);
+  game.callMeld(room, 1, { type: 'pon', tiles: ['5p','5p'] });
+  assert.equal(room.turn, 1);
+  assert.equal(room.phase, 'discard');
+  assert.equal(room.players[1].melds.length, 1);
+  assert.equal(room.players[1].hand.length, 11);
+  assert.equal(room.players[0].discards[0].called, true);
+  // 食い替え（ポンした5pと同種）は切れない。手牌に5pはないので別シナリオで確認する
+  const viewAfter = game.playerView(room, 1);
+  assert.equal(viewAfter.me.melds[0].type, 'pon');
+  assert.equal(game.playerView(room, 0).opponent.melds[0].type, 'pon');
+  assert.ok(room.history.some((h) => h.action === 'pon'));
+  game.discard(room, 1, { tile: '9m' });
+  // 相手に鳴き・ロンがなければ通常ツモへ
+  if (room.phase === 'discard') assert.equal(room.turn, 0);
+});
+
+test('鳴き: チーの選択肢と食い替え禁止（順子の反対側）', () => {
+  const room = scenarioRoom({
+    hands: [
+      ['1m','9m','1p','9p','1s','9s','1z','2z','3z','4z','5z','6z','7z','3p'],
+      ['4p','5p','6p','1p','9p','1s','9s','1z','2z','3z','4z','5z','6z'],
+    ],
+    drawnTile: '3p',
+  });
+  game.discard(room, 0, { tile: '3p', fromDrawn: true });
+  assert.equal(room.phase, 'call');
+  const co = game.playerView(room, 1).callOptions;
+  assert.deepEqual(co.chi, [['4p','5p']]);
+  game.callMeld(room, 1, { type: 'chi', tiles: ['4p','5p'] });
+  // 3pを45pでチーした直後は6p（反対側）を切れない
+  assert.throws(() => game.discard(room, 1, { tile: '6p' }), /食い替え/);
+  game.discard(room, 1, { tile: '1z' });
+});
+
+test('鳴き: 明槓は嶺上牌をツモってから打牌、暗槓・加槓も可能', () => {
+  const room = scenarioRoom({
+    hands: [
+      ['1m','9m','1p','9p','1s','9s','1z','2z','3z','4z','5z','6z','7z','8p'],
+      ['8p','8p','8p','1p','9p','1s','9s','1z','2z','3z','4z','5z','6z'],
+    ],
+    drawnTile: '8p',
+  });
+  const wallBefore = game.remainingWall(room);
+  game.discard(room, 0, { tile: '8p', fromDrawn: true });
+  assert.ok(game.playerView(room, 1).callOptions.minkan);
+  game.callMeld(room, 1, { type: 'minkan' });
+  assert.equal(room.players[1].melds[0].type, 'minkan');
+  assert.equal(room.players[1].melds[0].tiles.length, 4);
+  assert.ok(room.drawnTile); // 嶺上牌
+  assert.equal(game.remainingWall(room), wallBefore - 1);
+  assert.ok(room.history.some((h) => h.action === 'rinshan'));
+
+  // 暗槓
+  const room2 = scenarioRoom({
+    hands: [
+      ['7z','7z','7z','7z','2p','3p','4p','6p','7p','8p','2s','3s','4s','9s'],
+      ['1m','9m','1p','9p','1s','9s','1z','2z','3z','4z','5z','6z','7z'],
+    ],
+    drawnTile: '9s',
+  });
+  assert.deepEqual(game.playerView(room2, 0).kanOptions, ['7z']);
+  game.declareKan(room2, 0, { tile: '7z' });
+  assert.equal(room2.players[0].melds[0].type, 'ankan');
+  assert.ok(room2.drawnTile);
+
+  // 加槓（ポン済み＋4枚目）
+  const room3 = scenarioRoom({
+    hands: [
+      ['8p','2p','3p','4p','6p','7p','9p','2s','3s','4s','6s','7s','9s','1m'],
+      ['1m','9m','1p','9p','1s','9s','1z','2z','3z','4z','5z','6z','7z'],
+    ],
+    drawnTile: '1m',
+  });
+  room3.players[0].melds = [{ type: 'pon', tiles: ['8p','8p','8p'], calledTile: '8p', from: 1 }];
+  room3.players[0].hand = room3.players[0].hand.slice(0, 11);
+  assert.deepEqual(game.playerView(room3, 0).kanOptions, ['8p']);
+  game.declareKan(room3, 0, { tile: '8p' });
+  assert.equal(room3.players[0].melds[0].type, 'kakan');
+  assert.equal(room3.players[0].melds[0].tiles.length, 4);
+});
+
+test('鳴き: リーチ後は鳴けず、パスで通常ツモに進む。ロン優先表示', () => {
+  const room = scenarioRoom({
+    hands: [
+      ['1m','9m','1p','9p','1s','9s','1z','2z','3z','4z','5z','6z','7z','5p'],
+      ['5p','5p','1p','1p','9p','9p','1s','9s','1z','2z','3z','4z','9m'],
+    ],
+    drawnTile: '5p',
+    riichi: [false, true],
+  });
+  game.discard(room, 0, { tile: '5p', fromDrawn: true });
+  // リーチ中の相手はポンできない（ロンも不可な手なので判断フェーズにならない）
+  assert.equal(room.phase, 'discard');
+  assert.equal(room.turn, 1);
+
+  // ロン可能＋ポン可能な場合は両方提示され、ロンが選べる
+  const room2 = scenarioRoom({
+    hands: [
+      ['1m','9m','1p','9p','1s','9s','1z','2z','3z','4z','5z','6z','7z','8p'],
+      ['2p','3p','4p','3s','4s','5s','6s','7s','8s','5s','5s','8p','8p'],
+    ],
+    drawnTile: '8p',
+  });
+  game.discard(room2, 0, { tile: '8p', fromDrawn: true });
+  const co = game.playerView(room2, 1).callOptions;
+  assert.equal(co.canRon, true);
+  assert.ok(co.pon); // 8pポンも可能だがロン優先
+  game.passCall(room2, 1);
+  assert.equal(room2.phase, 'discard');
+  assert.equal(room2.turn, 1); // パス後は捨てた側の次＝判断した側がツモ
+  assert.equal(room2.players[1].hand.length, 14);
+});
+
+test('連戦: 双方OKで親交代・点棒引き継ぎ・第2局開始、片方だけでは開始しない', () => {
+  const room = startRoom(makeRoom('REMATCH1'));
+  // 局を強制終了させる（流局）
+  room.players[0].score = 31000;
+  room.players[1].score = 19000;
+  room.status = 'FINISHED';
+  room.phase = null;
+  room.result = { type: 'tsumo', winner: 0, scores: [31000, 19000], gameId: 'REMATCH1' };
+  room.matchWins = [1, 0];
+
+  game.rematchRoom(room, 0, 'NEXT1234');
+  assert.equal(room.status, 'FINISHED'); // 片方だけでは開始しない
+  assert.equal(game.playerView(room, 1).opponent.rematch, true);
+
+  game.rematchRoom(room, 1, 'NEXT1234');
+  assert.equal(room.status, 'PLAYING');
+  assert.equal(room.round, 2);
+  assert.equal(room.dealer, 1); // 親交代
+  assert.equal(room.turn, 1);
+  assert.equal(room.players[1].hand.length, 14); // 新しい親がツモ済み
+  assert.equal(room.players[0].hand.length, 13);
+  assert.equal(room.players[0].score, 31000); // 点棒引き継ぎ
+  assert.equal(room.players[1].score, 19000);
+  assert.deepEqual(room.matchWins, [1, 0]); // 通算勝敗引き継ぎ
+  assert.equal(room.gameId, 'NEXT1234'); // ゲームID新規
+  assert.equal(game.playerView(room, 0).gameId, null); // 対局中は伏せる
+  assert.equal(game.playerView(room, 0).match.round, 2);
+  assert.ok(room.history.some((h) => h.action === 'rematch_start'));
+  // 対局中の連戦は不可
+  assert.throws(() => game.rematchRoom(room, 0), /終了/);
+});
+
+test('API: 鳴き・連戦ルート', async () => {
+  const handler = createHandler(createMemoryStore());
+  const call = async (routeKey, body, pathParameters, queryStringParameters) => {
+    const r = await handler({ routeKey, body: body ? JSON.stringify(body) : null, pathParameters, queryStringParameters });
+    return { status: r.statusCode, body: JSON.parse(r.body) };
+  };
+  const created = await call('POST /rooms', { name: 'A' });
+  const { roomId, player1Token, player2Token } = created.body;
+  await call('POST /rooms/{roomId}/join', { p: player2Token, name: 'B' }, { roomId });
+  await call('POST /rooms/{roomId}/agree', { p: player1Token }, { roomId });
+  const started = await call('POST /rooms/{roomId}/agree', { p: player2Token }, { roomId });
+  assert.equal(started.body.round, 1);
+  assert.ok(typeof started.body.remainingWall === 'number');
+  // 対局中の連戦は409、鳴けない状態の鳴きも409
+  const badRematch = await call('POST /rooms/{roomId}/rematch', { p: player1Token }, { roomId });
+  assert.equal(badRematch.status, 409);
+  const badCall = await call('POST /rooms/{roomId}/call', { p: player2Token, type: 'pon' }, { roomId });
+  assert.equal(badCall.status, 409);
+  const badKan = await call('POST /rooms/{roomId}/kan', { p: player1Token, tile: '1z' }, { roomId });
+  assert.equal(badKan.status, 400);
 });

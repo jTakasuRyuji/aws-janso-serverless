@@ -28,6 +28,10 @@
   .tile.tsumogiri { opacity:.55; filter:grayscale(45%) brightness(.85); }
   .tile.clickable { cursor:pointer; }
   .tile.dim { opacity:.4; }
+  .tile.called { opacity:.45; transform:rotate(90deg) scale(.82); }
+  .melds { display:flex; flex-wrap:wrap; gap:12px; margin:6px 0; }
+  .meld { display:flex; gap:2px; padding:4px; background:#052e16; border-radius:8px; align-items:flex-end; }
+  .meld .meld-label { font-size:.72rem; font-weight:800; color:var(--accent); writing-mode:vertical-rl; }
   .tile.drawn { margin-left:14px; }
   .tile.drawn::after { content:"ツモ"; position:absolute; top:-9px; right:-4px; background:var(--accent); color:#1c1917;
     font-size:.62rem; font-weight:800; line-height:1; padding:2px 4px; border-radius:4px; }
@@ -155,9 +159,9 @@ function tileSvg(t){
 }
 function tileHtml(t, opts={}){
   const cls=['tile', opts.small?'small':'', opts.selected?'selected':'', opts.riichi?'riichi-discard':'',
-    opts.tsumogiri?'tsumogiri':'', opts.clickable?'clickable':'', opts.drawn?'drawn':'', opts.dim?'dim':''].join(' ');
+    opts.tsumogiri?'tsumogiri':'', opts.clickable?'clickable':'', opts.drawn?'drawn':'', opts.dim?'dim':'', opts.called?'called':''].join(' ');
   const data = opts.index!==undefined?` data-index="${opts.index}" data-tile="${t}" data-drawn="${opts.drawn?'1':'0'}"`:'';
-  return `<div class="${cls}" title="${tileLabel(t)}${opts.tsumogiri?'（ツモ切り）':''}"${data}>${tileSvg(t)}</div>`;
+  return `<div class="${cls}" title="${tileLabel(t)}${opts.tsumogiri?'（ツモ切り）':''}${opts.called?'（鳴かれた牌）':''}"${data}>${tileSvg(t)}</div>`;
 }
 function tilesHtml(tiles, opts={}){ return `<div class="${opts.hand?'hand-tiles':'tiles'}">${tiles.map((t,i)=>tileHtml(t,{...opts,index:i})).join('')}</div>`; }
 // 手牌HTML: 理牌済み手牌＋ツモ牌を右端に分離表示する
@@ -165,12 +169,14 @@ function handHtml(view, clickable){
   const sorted = view.me.sortedHand || view.me.hand;
   const drawn = view.me.drawnTile;
   const riichiOpts = view.riichiOptions || [];
+  const kuikae = view.kuikae || [];
+  const norm = (t)=> t[0]==='0' ? '5'+t[1] : t;
   const parts = sorted.map((t,i)=>{
-    const dim = clickable && ((view.me.riichi) || (riichiMode && !riichiOpts.includes(t)));
+    const dim = clickable && ((view.me.riichi) || kuikae.includes(norm(t)) || (riichiMode && !riichiOpts.includes(t)));
     return tileHtml(t,{index:i,clickable:clickable&&!dim,dim});
   });
   if(drawn){
-    const dim = clickable && riichiMode && !riichiOpts.includes(drawn);
+    const dim = clickable && (kuikae.includes(norm(drawn)) || (riichiMode && !riichiOpts.includes(drawn)));
     parts.push(tileHtml(drawn,{index:sorted.length,clickable:clickable&&!dim,drawn:true,dim}));
   }
   return `<div class="hand-tiles" id="hand">${parts.join('')}</div>`;
@@ -180,10 +186,11 @@ function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 // ---------- ルール説明 ----------
 function rulesHtml(){
   return `<div class="rules"><h3>ルール</h3><ul>
-    <li><strong>二人打ち・一局戦</strong>（東1局のみ）。親はルーム作成者です。</li>
+    <li><strong>二人打ち・一局戦</strong>。最初の親はルーム作成者で、局終了後は双方OKで連戦できます（親交代・点棒引き継ぎ）。</li>
     <li>牌は108枚。萬子は1・9のみ、筒子・索子・字牌は全部。赤5筒・赤5索が各1枚あります。</li>
-    <li><strong>鳴きはできません</strong>（ポン・チー・カン不可）。できるのはリーチ・ツモ・ロンだけです。</li>
-    <li>リーチ後はツモ切り固定です（手牌を替えられません）。</li>
+    <li><strong>鳴きができます</strong>（ポン・チー・カン）。食いタンあり。鳴くとリーチや門前役は付きません。</li>
+    <li>リーチ・ツモ・ロンもできます。リーチ後はツモ切り固定で、鳴くこともできません。</li>
+    <li>相手の捨て牌への判断はロン優先です。食い替えはできません。</li>
     <li>流局しても点棒は動きません。</li>
     <li>ゲームIDで牌山が決まります。同じIDで再戦すると同じ配牌になります（IDは終了後に開示）。</li>
     <li>牌譜が残り、結果画面で再生・書き出しできます。</li>
@@ -229,7 +236,7 @@ async function renderHome(){
   const name = localStorage.getItem('mahjong_name')||'';
   app.innerHTML = `
     <div class="card">
-      <p>URLをLINEで共有して、二人で一局戦。鳴きなし・リーチ/ツモ/ロンのみ、赤ドラあり。</p>
+      <p>URLをLINEで共有して、二人で一局戦。ポン・チー・カンあり、食いタンあり、赤ドラあり。局終了後は連戦できます。</p>
       <label>名前 <input type="text" id="name" maxlength="20" value="${esc(name)}" placeholder="プレイヤー"></label>
       <label>ゲームID指定（任意・再戦用、英数字8文字） <input type="text" id="gameId" maxlength="8" placeholder="例: ABCD2345"></label>
       <div class="actions"><button id="create">対局を作る</button><button class="sub" id="rules">ルールを見る</button></div>
@@ -305,7 +312,14 @@ async function renderRoom(roomId, token){
 }
 
 function discardsHtml(discards){
-  return `<div class="tiles">${discards.map(d=>tileHtml(d.tile,{small:true,riichi:d.riichi,tsumogiri:d.tsumogiri})).join('')||'<span class="muted">なし</span>'}</div>`;
+  return `<div class="tiles">${discards.map(d=>tileHtml(d.tile,{small:true,riichi:d.riichi,tsumogiri:d.tsumogiri,called:d.called})).join('')||'<span class="muted">なし</span>'}</div>`;
+}
+const MELD_LABEL = {pon:'ポン',chi:'チー',minkan:'明槓',ankan:'暗槓',kakan:'加槓'};
+function meldsHtml(melds){
+  if(!melds || !melds.length) return '';
+  return `<div class="melds">${melds.map(m=>
+    `<div class="meld"><span class="meld-label">${MELD_LABEL[m.type]||m.type}</span>${
+      m.tiles.map(t=>tileHtml(t,{small:true})).join('')}</div>`).join('')}</div>`;
 }
 
 // 同意画面（WAITING）
@@ -340,26 +354,36 @@ function drawRoom(roomId, token, v){
   if(v.status==='FINISHED'){ drawResult(roomId, token, v); return; }
 
   const myTurn = v.phase==='discard' && v.turn===v.you;
-  const statusText = v.canRon ? 'ロンできます！' :
+  const co = v.callOptions;
+  const statusText = v.canRon ? 'ロンできます！（鳴くこともできます）' :
+    co ? `相手の${tileLabel(co.tile)}を鳴けます` :
     myTurn ? 'あなたの番です（牌を選んで打牌）' :
-    v.phase==='ron' ? '相手のロン応答待ち…' : '相手の番です…';
+    v.phase==='call' ? '相手のロン・鳴き応答待ち…' : '相手の番です…';
   app.innerHTML=`
     <div class="card">
       <div class="row"><strong>${esc(v.opponent.name)}${v.dealer!==v.you?'（親）':''}</strong>
         <span>${v.opponent.score}点 / 手牌${v.opponent.handCount}枚${v.opponent.riichi?' / リーチ中':''}</span></div>
       ${discardsHtml(v.opponent.discards)}
+      ${meldsHtml(v.opponent.melds)}
     </div>
     <div class="card">
       <div class="row">
+        <span>第${v.round}局</span>
         <span>ドラ表示: </span>${tileHtml(v.doraIndicator,{small:true})}
-        <span>残り山: ${v.remainingWall}枚</span>
+        <span><strong>残り牌数: ${v.remainingWall}枚</strong></span>
+        <span>通算 ${v.match.myWins}勝${v.match.opponentWins}敗${v.match.draws}分</span>
         <span>リーチ棒: ${v.riichiSticks}本</span>
         <button class="sub" id="rules">ルール</button>
       </div>
       <p class="turn">${statusText}</p>
       <div class="actions">
         ${v.canTsumo?'<button class="danger" id="tsumo">ツモ</button>':''}
-        ${v.canRon?'<button class="danger" id="ron">ロン</button><button class="sub" id="pass">パス</button>':''}
+        ${co && co.canRon?'<button class="danger" id="ron">ロン</button>':''}
+        ${co && co.pon?co.pon.map((c,i)=>`<button id="pon${i}">ポン${co.pon.length>1?'（'+c.map(tileLabel).join('・')+'）':''}</button>`).join(''):''}
+        ${co && co.minkan?'<button id="minkan">カン</button>':''}
+        ${co && co.chi.length?co.chi.map((c,i)=>`<button class="sub" id="chi${i}">チー（${c.map(tileLabel).join('・')}）</button>`).join(''):''}
+        ${co?'<button class="sub" id="pass">パス</button>':''}
+        ${myTurn && v.kanOptions && v.kanOptions.length?v.kanOptions.map((t,i)=>`<button class="sub" id="kan${i}">カン（${tileLabel(t)}）</button>`).join(''):''}
         ${myTurn && v.riichiOptions.length && !v.me.riichi?`<button class="sub" id="riichiToggle">${riichiMode?'リーチ宣言中（打牌で確定）':'リーチ宣言'}</button>`:''}
         ${myTurn?'<button id="discard" disabled>打牌</button>':''}
       </div>
@@ -369,6 +393,7 @@ function drawRoom(roomId, token, v){
       <div class="row"><strong>${esc(v.me.name)}${v.dealer===v.you?'（親）':''}</strong>
         <span>${v.me.score}点${v.me.riichi?' / リーチ中（ツモ切り固定）':''}</span></div>
       ${discardsHtml(v.me.discards)}
+      ${meldsHtml(v.me.melds)}
       ${handHtml(v, myTurn)}
       <p class="muted">右端の「ツモ」印がツモ牌です。捨て牌の薄い牌はツモ切り、黄枠はリーチ宣言牌です。</p>
     </div>`;
@@ -402,17 +427,33 @@ function drawRoom(roomId, token, v){
   const tsumo=document.getElementById('tsumo'); if(tsumo) tsumo.onclick=()=>act(`/rooms/${roomId}/win`,{});
   const ron=document.getElementById('ron'); if(ron) ron.onclick=()=>act(`/rooms/${roomId}/win`,{});
   const pass=document.getElementById('pass'); if(pass) pass.onclick=()=>act(`/rooms/${roomId}/pass`,{});
+  if(co){
+    if(co.pon) co.pon.forEach((c,i)=>{
+      const b=document.getElementById('pon'+i);
+      if(b) b.onclick=()=>act(`/rooms/${roomId}/call`,{type:'pon',tiles:c});
+    });
+    if(co.minkan){ const b=document.getElementById('minkan'); if(b) b.onclick=()=>act(`/rooms/${roomId}/call`,{type:'minkan'}); }
+    co.chi.forEach((c,i)=>{
+      const b=document.getElementById('chi'+i);
+      if(b) b.onclick=()=>act(`/rooms/${roomId}/call`,{type:'chi',tiles:c});
+    });
+  }
+  if(myTurn && v.kanOptions) v.kanOptions.forEach((t,i)=>{
+    const b=document.getElementById('kan'+i);
+    if(b) b.onclick=()=>act(`/rooms/${roomId}/kan`,{tile:t});
+  });
 }
 
 // ---------- 結果画面・牌譜再生 ----------
 function drawResult(roomId, token, v){
-  clearInterval(pollTimer);
+  // 連戦の相手OK状態を拾うためポーリングは止めない
   const r=v.result;
   let title, detail='';
   if(r.type==='ryuukyoku'){
     title='流局';
     detail=`<p>聴牌: あなた ${r.tenpai[v.you]?'聴牌':'不聴'} / 相手 ${r.tenpai[1-v.you]?'聴牌':'不聴'}（点棒移動なし）</p>`+
-      `<p>あなたの手牌</p>${tilesHtml(r.hands[v.you],{hand:true})}<p>相手の手牌</p>${tilesHtml(r.hands[1-v.you],{hand:true})}`;
+      `<p>あなたの手牌</p>${tilesHtml(r.hands[v.you],{hand:true})}${meldsHtml(r.melds&&r.melds[v.you])}`+
+      `<p>相手の手牌</p>${tilesHtml(r.hands[1-v.you],{hand:true})}${meldsHtml(r.melds&&r.melds[1-v.you])}`;
   }else{
     const iWon=r.winner===v.you;
     title=(r.type==='tsumo'?'ツモ':'ロン')+'和了 — '+(iWon?'あなたの勝ち':'相手の勝ち');
@@ -420,17 +461,24 @@ function drawResult(roomId, token, v){
       (r.riichiSticks?`（リーチ棒${r.riichiSticks}本含む）`:'')+'</p>'+
       (r.uraIndicator?`<p>裏ドラ表示: ${tileLabel(r.uraIndicator)}</p>`:'')+
       `<table>${r.hupai.map(h=>`<tr><td>${esc(h.name)}</td><td>${h.fanshu}翻</td></tr>`).join('')}</table>`+
-      `<p>和了手牌</p>${tilesHtml(r.hand,{hand:true})}`;
+      `<p>和了手牌</p>${tilesHtml(r.hand,{hand:true})}${meldsHtml(r.melds&&r.melds[r.winner])}`;
   }
   app.innerHTML=`
     <div class="card">
-      <h2>${title}</h2>
+      <h2>第${v.round}局: ${title}</h2>
       ${detail}
-      <p>最終点数: あなた ${r.scores[v.you]}点 / 相手 ${r.scores[1-v.you]}点</p>
+      <p>点数: あなた ${r.scores[v.you]}点 / 相手 ${r.scores[1-v.you]}点（連戦では引き継ぎます）</p>
+      <p>通算: ${v.match.myWins}勝${v.match.opponentWins}敗${v.match.draws}分</p>
+      <div class="agree-state">
+        <span class="agree-chip ${v.me.rematch?'done':''}">あなた: ${v.me.rematch?'連戦OK':'未回答'}</span>
+        <span class="agree-chip ${v.opponent.rematch?'done':''}">相手: ${v.opponent.rematch?'連戦OK':'未回答'}</span>
+      </div>
+      <p class="turn">${v.me.rematch?'相手の連戦OKを待っています…':'双方が連戦OKすると次の局が始まります（親交代）。'}</p>
       <p>ゲームID: <strong>${esc(v.gameId)}</strong>（同じIDで再戦すると同じ牌山になります）</p>
       <div id="stats"></div>
       <div class="actions">
-        <button id="invite">次の人を誘う（新規対局）</button>
+        <button id="rematchNext" ${v.me.rematch?'disabled':''}>${v.me.rematch?'連戦OK済み':'連戦する'}</button>
+        <button class="sub" id="invite">次の人を誘う（新規対局）</button>
         <button class="sub" id="rematch">同じゲームIDで再戦</button>
         <button class="sub" id="home">トップへ</button>
       </div>
@@ -445,7 +493,13 @@ function drawResult(roomId, token, v){
         <button class="sub" id="export">テキスト書き出し</button>
       </div>
     </div>`;
-  statsHtml().then(h=>{ document.getElementById('stats').innerHTML=h; });
+  statsHtml().then(h=>{ const el=document.getElementById('stats'); if(el) el.innerHTML=h; });
+  const rematchBtn=document.getElementById('rematchNext');
+  if(rematchBtn && !v.me.rematch) rematchBtn.onclick=async()=>{
+    rematchBtn.disabled=true;
+    try{ currentView=await api('POST',`/rooms/${roomId}/rematch`,{p:token}); drawRoom(roomId,token,currentView); }
+    catch(e){ rematchBtn.disabled=false; alert(e.message); }
+  };
   document.getElementById('home').onclick=()=>{ location.href='/'; };
   document.getElementById('invite').onclick=async()=>{
     const pid=localStorage.getItem('mahjong_player_id');
@@ -459,7 +513,7 @@ function drawResult(roomId, token, v){
   };
   const hist=v.history||[];
   let pos=hist.length;
-  const actionLabel={draw:'ツモ',discard:'打牌',riichi:'リーチ打牌',tsumo:'ツモ和了',ron:'ロン和了',pass:'パス',join:'参加',agree:'ルール同意',start:'対局開始',ryuukyoku:'流局'};
+  const actionLabel={draw:'ツモ',rinshan:'嶺上ツモ',discard:'打牌',riichi:'リーチ打牌',pon:'ポン',chi:'チー',minkan:'明槓',ankan:'暗槓',kakan:'加槓',tsumo:'ツモ和了',ron:'ロン和了',pass:'パス',join:'参加',agree:'ルール同意',start:'対局開始',rematch_agree:'連戦OK',rematch_start:'連戦開始',ryuukyoku:'流局'};
   const histLine=(h)=>`${h.tile?tileLabel(h.tile):''}${h.tsumogiri?'（ツモ切り）':''}`;
   const renderReplay=()=>{
     const rows=hist.slice(0,pos).map(h=>{

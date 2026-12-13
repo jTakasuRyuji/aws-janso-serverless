@@ -177,7 +177,18 @@ function createHandler(store) {
         return await mutate(params.roomId, body.p, (room, idx) => game.declareWin(room, idx));
       }
       if (routeKey === 'POST /rooms/{roomId}/pass') {
-        return await mutate(params.roomId, body.p, (room, idx) => game.passRon(room, idx));
+        return await mutate(params.roomId, body.p, (room, idx) => game.passCall(room, idx));
+      }
+      if (routeKey === 'POST /rooms/{roomId}/call') {
+        return await mutate(params.roomId, body.p, (room, idx) =>
+          game.callMeld(room, idx, { type: body.type, tiles: body.tiles }));
+      }
+      if (routeKey === 'POST /rooms/{roomId}/kan') {
+        return await mutate(params.roomId, body.p, (room, idx) =>
+          game.declareKan(room, idx, { tile: body.tile }));
+      }
+      if (routeKey === 'POST /rooms/{roomId}/rematch') {
+        return await mutate(params.roomId, body.p, (room, idx) => game.rematchRoom(room, idx));
       }
       if (routeKey === 'POST /players') {
         const p = {

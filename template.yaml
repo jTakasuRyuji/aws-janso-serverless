@@ -233,6 +233,24 @@ Resources:
             ApiId: !Ref MahjongHttpApi
             Path: /rooms/{roomId}/pass
             Method: POST
+        Call:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref MahjongHttpApi
+            Path: /rooms/{roomId}/call
+            Method: POST
+        Kan:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref MahjongHttpApi
+            Path: /rooms/{roomId}/kan
+            Method: POST
+        Rematch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref MahjongHttpApi
+            Path: /rooms/{roomId}/rematch
+            Method: POST
         CreatePlayer:
           Type: HttpApi
           Properties:
