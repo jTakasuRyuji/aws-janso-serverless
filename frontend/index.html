@@ -6,70 +6,125 @@
 <title>雀荘サーバレス｜二人打ち麻雀（一局戦）</title>
 <script src="/config.js" onerror="window.MAHJONG_CONFIG = window.MAHJONG_CONFIG || {};"></script>
 <style>
-  :root { --bg:#14532d; --panel:#166534; --accent:#f59e0b; --text:#f5f5f4; --muted:#d6d3d1; --danger:#dc2626; }
+  :root { --bg:#06281a; --felt:#0b6b34; --felt2:#084d26; --panel:rgba(4,47,30,.72); --navy:#071b33; --accent:#f5b301; --text:#f8fafc; --muted:#cbd5e1; --danger:#dc2626; }
   * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; background:var(--bg); color:var(--text); }
-  .wrap { max-width:720px; margin:0 auto; padding:12px; }
-  h1 { font-size:1.25rem; margin:8px 0; }
-  .card { background:var(--panel); border-radius:12px; padding:14px; margin:10px 0; }
-  button { font-size:1rem; padding:10px 16px; border:none; border-radius:8px; background:var(--accent); color:#1c1917; font-weight:700; cursor:pointer; }
-  button:disabled { opacity:.45; cursor:default; }
-  button.sub { background:#e7e5e4; }
-  button.danger { background:var(--danger); color:#fff; }
-  input[type=text] { font-size:1rem; padding:9px; border-radius:8px; border:1px solid #a8a29e; width:100%; margin:6px 0; }
+  body { margin:0; font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; color:var(--text);
+    background:radial-gradient(120% 90% at 50% 0%, #128a44 0%, var(--felt) 42%, var(--felt2) 78%, #052e1b 100%) fixed; min-height:100vh; }
+  .wrap { max-width:860px; margin:0 auto; padding:10px 12px 18px; }
+  h1 { font-size:1.25rem; margin:0 0 10px; padding:10px 14px; background:linear-gradient(180deg,#0a2444,var(--navy));
+    border:2px solid #123a68; border-radius:12px; box-shadow:0 4px 14px rgba(0,0,0,.45); letter-spacing:.02em; }
+  .card { background:var(--panel); border:1px solid rgba(255,255,255,.16); border-radius:14px; padding:14px; margin:10px 0;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.12), 0 6px 18px rgba(0,0,0,.35); }
+  button { font-size:1rem; min-height:48px; padding:10px 16px; border:2px solid rgba(0,0,0,.35); border-radius:10px;
+    background:linear-gradient(180deg,#ffd23e,var(--accent)); color:#1c1917; font-weight:800; cursor:pointer;
+    box-shadow:0 4px 0 rgba(0,0,0,.45); }
+  button:active:not(:disabled) { transform:translateY(2px); box-shadow:0 2px 0 rgba(0,0,0,.45); }
+  button:disabled { background:linear-gradient(180deg,#64748b,#475569); color:#cbd5e1; opacity:.55; cursor:default; box-shadow:none; filter:grayscale(.6); }
+  button.sub { background:linear-gradient(180deg,#e2e8f0,#cbd5e1); }
+  button.danger, button.win { background:linear-gradient(180deg,#f43f3f,var(--danger)); color:#fff; font-size:1.12rem; padding:12px 22px;
+    box-shadow:0 4px 0 #7f1d1d, 0 0 14px rgba(220,38,38,.55); }
+  button.riichi-btn { background:linear-gradient(180deg,#fb923c,#ea580c); color:#fff; }
+  button.pass-btn { background:linear-gradient(180deg,#5b7a99,#3d5875); color:#fff; }
+  button.discard-btn { flex:1 1 180px; font-size:1.1rem; }
+  input[type=text] { font-size:1rem; padding:11px; border-radius:8px; border:1px solid #a8a29e; width:100%; margin:6px 0; }
   .tiles { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0; }
   /* 牌: ファミコン麻雀風の縦長ピクセル調SVG（新規描画） */
   .tile { position:relative; width:44px; aspect-ratio:60/84; flex:0 0 auto; }
   .tile svg { width:100%; height:100%; display:block; filter:drop-shadow(0 3px 0 rgba(0,0,0,.45)); }
   .tile.small { width:30px; }
-  .tile.selected { transform:translateY(-8px); }
-  .tile.selected svg { filter:drop-shadow(0 0 0 #f59e0b) drop-shadow(0 5px 0 rgba(0,0,0,.45)) brightness(1.06); outline:3px solid var(--accent); outline-offset:-3px; border-radius:6px; }
-  .tile.riichi-discard svg { outline:3px solid #facc15; outline-offset:-3px; border-radius:6px; }
+  .tile.selected { transform:translateY(-10px); }
+  .tile.selected svg { filter:drop-shadow(0 6px 0 rgba(0,0,0,.45)) brightness(1.07); outline:3px solid var(--accent); outline-offset:-3px; border-radius:6px; }
+  .tile.riichi-discard::before { content:""; position:absolute; left:-2px; right:-2px; top:50%; height:4px; margin-top:-2px;
+    background:#ef4444; border-radius:2px; z-index:2; box-shadow:0 0 6px rgba(239,68,68,.9); }
+  .tile.riichi-discard svg { outline:3px solid #ef4444; outline-offset:-3px; border-radius:6px; }
   .tile.tsumogiri { opacity:.55; filter:grayscale(45%) brightness(.85); }
   .tile.clickable { cursor:pointer; }
   .tile.dim { opacity:.4; }
   .tile.called { opacity:.45; transform:rotate(90deg) scale(.82); }
-  .melds { display:flex; flex-wrap:wrap; gap:12px; margin:6px 0; }
-  .meld { display:flex; gap:2px; padding:4px; background:#052e16; border-radius:8px; align-items:flex-end; }
+  /* 相手の河は逆向き（180度回転）で自分の河と混ざらないように */
+  .opp-discards .tile { transform:rotate(180deg); }
+  .opp-discards .tile.called { transform:rotate(270deg) scale(.82); }
+  /* 相手の手牌（裏面） */
+  .tile-back { width:26px; aspect-ratio:60/84; flex:0 0 auto; border:2px solid #d7e3da; border-radius:5px;
+    background:
+      repeating-linear-gradient(45deg, rgba(255,255,255,.85) 0 2px, transparent 2px 9px),
+      repeating-linear-gradient(-45deg, rgba(255,255,255,.85) 0 2px, transparent 2px 9px),
+      linear-gradient(180deg,#0e7a5f,#065f46);
+    box-shadow:0 3px 0 rgba(0,0,0,.5), inset 0 0 0 3px rgba(6,60,40,.55); }
+  .back-tiles { display:flex; gap:3px; flex-wrap:wrap; margin:6px 0; }
+  .melds { display:flex; flex-wrap:wrap; gap:12px; margin:6px 0; justify-content:flex-end; }
+  .meld { display:flex; gap:2px; padding:4px; background:rgba(3,32,20,.8); border:1px solid rgba(255,255,255,.14); border-radius:8px; align-items:flex-end; }
   .meld .meld-label { font-size:.72rem; font-weight:800; color:var(--accent); writing-mode:vertical-rl; }
-  .tile.drawn { margin-left:14px; }
-  .tile.drawn::after { content:"ツモ"; position:absolute; top:-9px; right:-4px; background:var(--accent); color:#1c1917;
-    font-size:.62rem; font-weight:800; line-height:1; padding:2px 4px; border-radius:4px; }
+  .melds-wrap { display:flex; align-items:center; gap:8px; }
+  .melds-wrap .melds { flex:1; }
+  .melds-owner { font-size:.78rem; font-weight:800; color:var(--muted); white-space:nowrap; }
+  .tile.drawn { margin-left:16px; transform:translateY(-7px); }
+  .tile.drawn.selected { transform:translateY(-14px); }
+  .tile.drawn svg { filter:drop-shadow(0 9px 5px rgba(0,0,0,.55)) brightness(1.04); }
+  .tile.drawn::after { content:"ツモ"; position:absolute; top:-11px; right:-4px; background:var(--accent); color:#1c1917;
+    font-size:.62rem; font-weight:800; line-height:1; padding:3px 5px; border-radius:4px; border:1.5px solid #1c1917; z-index:3; }
+  /* 卓 */
+  .table { border:10px solid #4a2c14; outline:2px solid #7c4a21; border-radius:22px; padding:10px;
+    background:radial-gradient(110% 100% at 50% 38%, #12924a 0%, #0b6b34 55%, #07502a 100%);
+    box-shadow:inset 0 0 0 3px rgba(255,255,255,.08), inset 0 0 46px rgba(0,0,0,.5), 0 10px 26px rgba(0,0,0,.5); }
+  .zone { padding:4px 2px; }
+  .nameplate { display:inline-flex; gap:10px; align-items:center; flex-wrap:wrap; background:linear-gradient(180deg,#0a2444,var(--navy));
+    border:2px solid #1d4e79; border-radius:10px; padding:6px 12px; box-shadow:0 3px 0 rgba(0,0,0,.45); }
+  .nameplate .score { color:var(--accent); font-weight:800; }
+  .dealer-badge, .riichi-badge { font-size:.72rem; font-weight:800; padding:2px 7px; border-radius:5px; background:#334155; color:#fff; }
+  .riichi-badge { background:var(--danger); }
+  .center-band { margin:10px -4px; padding:9px 12px; background:linear-gradient(180deg,rgba(7,27,51,.94),rgba(7,27,51,.86));
+    border-top:2px solid rgba(245,179,1,.65); border-bottom:2px solid rgba(245,179,1,.65); border-radius:10px; }
+  .center-band .row { justify-content:center; gap:14px; }
+  .center-band .info { display:inline-flex; align-items:center; gap:6px; font-weight:700; }
+  .turn-banner { margin:8px 0 0; text-align:center; font-size:1.08rem; font-weight:800; padding:8px; border-radius:9px; }
+  .turn-banner.mine { background:linear-gradient(180deg,#ffd23e,var(--accent)); color:#1c1917; animation:turnPulse 1.4s ease-in-out infinite; }
+  .turn-banner.theirs { background:rgba(15,23,42,.75); color:var(--muted); }
+  @keyframes turnPulse { 0%,100%{box-shadow:0 0 0 rgba(245,179,1,0)} 50%{box-shadow:0 0 16px rgba(245,179,1,.85)} }
+  @media (prefers-reduced-motion: reduce) { .turn-banner.mine { animation:none; } }
+  .action-bar { position:sticky; bottom:8px; z-index:5; margin-top:10px; padding:10px;
+    background:linear-gradient(180deg,rgba(10,36,68,.97),rgba(7,27,51,.97)); border:2px solid #1d4e79; border-radius:14px;
+    box-shadow:0 8px 22px rgba(0,0,0,.55); }
+  .action-bar .actions { margin:0; }
   /* 手牌レイアウト: 横向き/PCは横一列（ツモ牌は右端に分離）、スマホ縦向きは2段折り返し */
-  .hand-tiles { display:flex; flex-wrap:nowrap; gap:3px; margin:14px 0 6px; align-items:flex-end; }
+  .hand-tiles { display:flex; flex-wrap:nowrap; gap:3px; margin:16px 0 6px; align-items:flex-end; }
   .hand-tiles .tile { flex:1 1 0; width:auto; min-width:0; }
   .hand-tiles .tile.drawn { flex:1.08 1 0; }
   @media (orientation: portrait) and (max-width:600px) {
-    .wrap { padding:8px; }
+    .wrap { padding:6px; }
     .card { padding:10px; margin:8px 0; }
     h1 { font-size:1.05rem; }
+    .table { border-width:6px; padding:7px; border-radius:16px; }
     .hand-tiles { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; }
     .hand-tiles .tile { width:100%; }
     .hand-tiles .tile.drawn { margin-left:0; }
     .tile.small { width:27px; }
+    .tile-back { width:22px; }
     .actions button { flex:1 1 40%; padding:12px 8px; }
   }
   @media (orientation: landscape) and (max-height:500px) {
-    .wrap { max-width:960px; padding:6px 12px; }
-    h1 { font-size:1rem; margin:4px 0; }
+    .wrap { max-width:1020px; padding:6px 10px; }
+    h1 { font-size:1rem; margin-bottom:6px; padding:6px 12px; }
     .card { padding:8px 12px; margin:6px 0; }
     .tile.small { width:28px; }
+    .table { border-width:7px; padding:7px 10px; }
   }
   .row { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
   .muted { color:var(--muted); font-size:.9rem; }
-  .actions { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; }
-  .urlbox { word-break:break-all; background:#052e16; padding:10px; border-radius:8px; font-size:.85rem; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; align-items:stretch; }
+  .urlbox { word-break:break-all; background:rgba(3,32,20,.85); padding:10px; border-radius:8px; font-size:.85rem; }
   .turn { font-weight:700; color:var(--accent); }
   table { border-collapse:collapse; width:100%; }
-  td,th { border-bottom:1px solid #15803d; padding:6px; text-align:left; }
+  td,th { border-bottom:1px solid rgba(255,255,255,.2); padding:6px; text-align:left; }
   .err { color:#fecaca; }
   .rules { text-align:left; line-height:1.65; }
   .rules li { margin:3px 0; }
   .agree-state { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; }
-  .agree-chip { padding:6px 12px; border-radius:999px; background:#052e16; font-weight:700; }
-  .agree-chip.done { background:#f59e0b; color:#1c1917; }
-  dialog { border:none; border-radius:12px; max-width:min(92vw,560px); padding:20px; background:#166534; color:#f5f5f4; }
-  dialog::backdrop { background:rgba(0,0,0,.6); }
+  .agree-chip { padding:6px 12px; border-radius:999px; background:rgba(3,32,20,.85); font-weight:700; }
+  .agree-chip.done { background:var(--accent); color:#1c1917; }
+  dialog { border:2px solid #1d4e79; border-radius:14px; max-width:min(92vw,560px); padding:20px;
+    background:linear-gradient(180deg,#0b6b34,#084d26); color:#f8fafc; }
+  dialog::backdrop { background:rgba(0,0,0,.65); }
 </style>
 </head>
 <body>
@@ -194,7 +249,7 @@ function rulesHtml(){
     <li>流局しても点棒は動きません。</li>
     <li>ゲームIDで牌山が決まります。同じIDで再戦すると同じ配牌になります（IDは終了後に開示）。</li>
     <li>牌譜が残り、結果画面で再生・書き出しできます。</li>
-    <li>ツモ牌は手牌の右端に分けて表示します。捨て牌の薄い牌はツモ切り、黄枠はリーチ宣言牌です。</li>
+    <li>ツモ牌は手牌の右端に分けて表示します。相手の捨て牌は逆向きに並びます。捨て牌の薄い牌はツモ切り、赤い線と赤枠はリーチ宣言牌です。</li>
   </ul></div>`;
 }
 function showRulesDialog(){
@@ -311,15 +366,19 @@ async function renderRoom(roomId, token){
   },2000);
 }
 
-function discardsHtml(discards){
-  return `<div class="tiles">${discards.map(d=>tileHtml(d.tile,{small:true,riichi:d.riichi,tsumogiri:d.tsumogiri,called:d.called})).join('')||'<span class="muted">なし</span>'}</div>`;
+function discardsHtml(discards, opponent=false){
+  return `<div class="tiles${opponent?' opp-discards':''}">${discards.map(d=>tileHtml(d.tile,{small:true,riichi:d.riichi,tsumogiri:d.tsumogiri,called:d.called})).join('')||'<span class="muted">なし</span>'}</div>`;
+}
+function backTilesHtml(count){
+  return `<div class="back-tiles" aria-label="相手の手牌${count}枚">${'<div class="tile-back" aria-hidden="true"></div>'.repeat(Math.max(0,count))}</div>`;
 }
 const MELD_LABEL = {pon:'ポン',chi:'チー',minkan:'明槓',ankan:'暗槓',kakan:'加槓'};
-function meldsHtml(melds){
+function meldsHtml(melds, ownerLabel=''){
   if(!melds || !melds.length) return '';
-  return `<div class="melds">${melds.map(m=>
+  const inner=`<div class="melds">${melds.map(m=>
     `<div class="meld"><span class="meld-label">${MELD_LABEL[m.type]||m.type}</span>${
       m.tiles.map(t=>tileHtml(t,{small:true})).join('')}</div>`).join('')}</div>`;
+  return ownerLabel?`<div class="melds-wrap"><span class="melds-owner">${ownerLabel}の副露</span>${inner}</div>`:inner;
 }
 
 // 同意画面（WAITING）
@@ -359,43 +418,56 @@ function drawRoom(roomId, token, v){
     co ? `相手の${tileLabel(co.tile)}を鳴けます` :
     myTurn ? 'あなたの番です（牌を選んで打牌）' :
     v.phase==='call' ? '相手のロン・鳴き応答待ち…' : '相手の番です…';
+  const myTurnBanner = myTurn || !!co || v.canRon;
   app.innerHTML=`
-    <div class="card">
-      <div class="row"><strong>${esc(v.opponent.name)}${v.dealer!==v.you?'（親）':''}</strong>
-        <span>${v.opponent.score}点 / 手牌${v.opponent.handCount}枚${v.opponent.riichi?' / リーチ中':''}</span></div>
-      ${discardsHtml(v.opponent.discards)}
-      ${meldsHtml(v.opponent.melds)}
-    </div>
-    <div class="card">
-      <div class="row">
-        <span>第${v.round}局</span>
-        <span>ドラ表示: </span>${tileHtml(v.doraIndicator,{small:true})}
-        <span><strong>残り牌数: ${v.remainingWall}枚</strong></span>
-        <span>通算 ${v.match.myWins}勝${v.match.opponentWins}敗${v.match.draws}分</span>
-        <span>リーチ棒: ${v.riichiSticks}本</span>
-        <button class="sub" id="rules">ルール</button>
+    <div class="table">
+      <div class="zone">
+        <div class="row">
+          <span class="nameplate"><strong>${esc(v.opponent.name)}</strong>${v.dealer!==v.you?'<span class="dealer-badge">親</span>':''}
+            <span class="score">${v.opponent.score}点</span>${v.opponent.riichi?'<span class="riichi-badge">リーチ中</span>':''}</span>
+          <span class="muted">手牌${v.opponent.handCount}枚</span>
+        </div>
+        ${backTilesHtml(v.opponent.handCount)}
+        ${discardsHtml(v.opponent.discards, true)}
+        ${meldsHtml(v.opponent.melds, '相手')}
       </div>
-      <p class="turn">${statusText}</p>
-      <div class="actions">
-        ${v.canTsumo?'<button class="danger" id="tsumo">ツモ</button>':''}
-        ${co && co.canRon?'<button class="danger" id="ron">ロン</button>':''}
-        ${co && co.pon?co.pon.map((c,i)=>`<button id="pon${i}">ポン${co.pon.length>1?'（'+c.map(tileLabel).join('・')+'）':''}</button>`).join(''):''}
-        ${co && co.minkan?'<button id="minkan">カン</button>':''}
-        ${co && co.chi.length?co.chi.map((c,i)=>`<button class="sub" id="chi${i}">チー（${c.map(tileLabel).join('・')}）</button>`).join(''):''}
-        ${co?'<button class="sub" id="pass">パス</button>':''}
-        ${myTurn && v.kanOptions && v.kanOptions.length?v.kanOptions.map((t,i)=>`<button class="sub" id="kan${i}">カン（${tileLabel(t)}）</button>`).join(''):''}
-        ${myTurn && v.riichiOptions.length && !v.me.riichi?`<button class="sub" id="riichiToggle">${riichiMode?'リーチ宣言中（打牌で確定）':'リーチ宣言'}</button>`:''}
-        ${myTurn?'<button id="discard" disabled>打牌</button>':''}
+      <div class="center-band">
+        <div class="row">
+          <span class="info">第${v.round}局</span>
+          <span class="info">ドラ表示 ${tileHtml(v.doraIndicator,{small:true})}</span>
+          <span class="info">残り牌数: ${v.remainingWall}枚</span>
+          <span class="info">あなた ${v.me.score}点 ／ 相手 ${v.opponent.score}点</span>
+          <span class="info">通算 ${v.match.myWins}勝${v.match.opponentWins}敗${v.match.draws}分</span>
+          <span class="info">リーチ棒: ${v.riichiSticks}本</span>
+          <button class="sub" id="rules">ルール</button>
+        </div>
+        <p class="turn-banner ${myTurnBanner?'mine':'theirs'}">${myTurnBanner?'▶ あなたの番':'相手の番'} — ${statusText}</p>
       </div>
-      <p class="err" id="err"></p>
-    </div>
-    <div class="card">
-      <div class="row"><strong>${esc(v.me.name)}${v.dealer===v.you?'（親）':''}</strong>
-        <span>${v.me.score}点${v.me.riichi?' / リーチ中（ツモ切り固定）':''}</span></div>
-      ${discardsHtml(v.me.discards)}
-      ${meldsHtml(v.me.melds)}
-      ${handHtml(v, myTurn)}
-      <p class="muted">右端の「ツモ」印がツモ牌です。捨て牌の薄い牌はツモ切り、黄枠はリーチ宣言牌です。</p>
+      <div class="zone">
+        <div class="row">
+          <span class="nameplate"><strong>${esc(v.me.name)}</strong>${v.dealer===v.you?'<span class="dealer-badge">親</span>':''}
+            <span class="score">${v.me.score}点</span>${v.me.riichi?'<span class="riichi-badge">リーチ中（ツモ切り固定）</span>':''}</span>
+        </div>
+        ${discardsHtml(v.me.discards)}
+        ${meldsHtml(v.me.melds, 'あなた')}
+        ${handHtml(v, myTurn)}
+        <p class="muted">右端で浮いている「ツモ」印がツモ牌です。相手の捨て牌は逆向き、薄い牌はツモ切り、赤い線と赤枠はリーチ宣言牌です。</p>
+      </div>
+      <div class="action-bar">
+        <div class="actions">
+          ${v.canTsumo?'<button class="win" id="tsumo">ツモ</button>':''}
+          ${co && co.canRon?'<button class="win" id="ron">ロン</button>':''}
+          ${co && co.pon?co.pon.map((c,i)=>`<button id="pon${i}">ポン${co.pon.length>1?'（'+c.map(tileLabel).join('・')+'）':''}</button>`).join(''):''}
+          ${co && co.minkan?'<button id="minkan">カン</button>':''}
+          ${co && co.chi.length?co.chi.map((c,i)=>`<button class="sub" id="chi${i}">チー（${c.map(tileLabel).join('・')}）</button>`).join(''):''}
+          ${co?'<button class="pass-btn" id="pass">パス</button>':''}
+          ${myTurn && v.kanOptions && v.kanOptions.length?v.kanOptions.map((t,i)=>`<button class="sub" id="kan${i}">カン（${tileLabel(t)}）</button>`).join(''):''}
+          ${myTurn && v.riichiOptions.length && !v.me.riichi?`<button class="riichi-btn" id="riichiToggle">${riichiMode?'リーチ宣言中（打牌で確定）':'リーチ宣言'}</button>`:''}
+          ${myTurn?'<button class="discard-btn" id="discard" disabled>打牌（牌を選んでください）</button>':''}
+          ${!myTurn && !co && !v.canTsumo?'<button class="discard-btn" disabled>相手の番です…</button>':''}
+        </div>
+        <p class="err" id="err"></p>
+      </div>
     </div>`;
   document.getElementById('rules').onclick=showRulesDialog;
 
