@@ -25,6 +25,27 @@
   .tile.selected { outline:3px solid var(--accent); transform:translateY(-6px); }
   .tile.riichi-discard { background:#fde68a; }
   .tile.clickable { cursor:pointer; }
+  .tile.drawn { box-shadow:inset 0 0 0 2px var(--accent); margin-left:10px; }
+  /* 手牌レイアウト: 横向き/PCは横一列、スマホ縦向きは2段折り返し */
+  .hand-tiles { display:flex; flex-wrap:nowrap; gap:3px; margin:6px 0; }
+  .hand-tiles .tile { flex:1 1 0; min-width:0; height:60px; font-size:1rem; }
+  @media (orientation: portrait) and (max-width:600px) {
+    .wrap { padding:8px; }
+    .card { padding:10px; margin:8px 0; }
+    h1 { font-size:1.05rem; }
+    .hand-tiles { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; }
+    .hand-tiles .tile { height:58px; font-size:1.05rem; }
+    .hand-tiles .tile.drawn { margin-left:0; }
+    .tile.small { min-width:28px; height:37px; font-size:.72rem; }
+    .actions button { flex:1 1 40%; padding:12px 8px; }
+  }
+  @media (orientation: landscape) and (max-height:500px) {
+    .wrap { max-width:960px; padding:6px 12px; }
+    h1 { font-size:1rem; margin:4px 0; }
+    .card { padding:8px 12px; margin:6px 0; }
+    .hand-tiles .tile { height:54px; }
+    .tile.small { min-width:30px; height:38px; font-size:.75rem; }
+  }
   .row { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
   .muted { color:var(--muted); font-size:.9rem; }
   .actions { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; }
@@ -53,11 +74,17 @@ function tileLabel(t){
   return (n==='0'?'赤5':n)+suit;
 }
 function tileHtml(t, opts={}){
-  const cls=['tile', opts.small?'small':'', t[0]==='0'?'red':'', opts.selected?'selected':'', opts.riichi?'riichi-discard':'', opts.clickable?'clickable':''].join(' ');
+  const cls=['tile', opts.small?'small':'', t[0]==='0'?'red':'', opts.selected?'selected':'', opts.riichi?'riichi-discard':'', opts.clickable?'clickable':'', opts.drawn?'drawn':''].join(' ');
   const data = opts.index!==undefined?` data-index="${opts.index}" data-tile="${t}"`:'';
   return `<div class="${cls}"${data}>${tileLabel(t)}</div>`;
 }
-function tilesHtml(tiles, opts={}){ return `<div class="tiles">${tiles.map((t,i)=>tileHtml(t,{...opts,index:i})).join('')}</div>`; }
+function tilesHtml(tiles, opts={}){ return `<div class="${opts.hand?'hand-tiles':'tiles'}">${tiles.map((t,i)=>tileHtml(t,{...opts,index:i})).join('')}</div>`; }
+// 手牌HTML: ツモ牌（手牌内の最後の一致牌）に印を付ける。縦画面ではCSSで2段になる
+function handHtml(hand, drawnTile, clickable){
+  let drawnIdx=-1;
+  if(drawnTile) for(let i=hand.length-1;i>=0;i--) if(hand[i]===drawnTile){ drawnIdx=i; break; }
+  return `<div class="hand-tiles" id="hand">${hand.map((t,i)=>tileHtml(t,{index:i,clickable,drawn:i===drawnIdx})).join('')}</div>`;
+}
 function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 async function api(method, path, body){
@@ -131,7 +158,25 @@ function renderCreated(r){
 }
 
 // ---------- 対局画面 ----------
-let pollTimer=null, selectedIndex=-1, riichiMode=false, currentView=null;
+let pollTimer=null, selectedIndex=-1, riichiMode=false, currentView=null, currentRoom=null;
+// 画面向き: CSSメディアクエリがレイアウトを切り替える。JS側は向きを記録し、
+// 回転時に選択中の牌を保ったまま再描画して破綻を防ぐ
+const portraitMq = window.matchMedia('(orientation: portrait)');
+function applyOrientation(){
+  document.body.dataset.orientation = portraitMq.matches ? 'portrait' : 'landscape';
+}
+applyOrientation();
+portraitMq.addEventListener('change', ()=>{
+  applyOrientation();
+  if(currentRoom && currentView && currentView.status==='PLAYING'){
+    const keep = selectedIndex;
+    drawRoom(currentRoom.roomId, currentRoom.token, currentView);
+    if(keep>=0){
+      const el=document.querySelector(`#hand .tile[data-index="${keep}"]`);
+      if(el) el.click();
+    }
+  }
+});
 async function renderRoom(roomId, token){
   // 参加（プレイヤー2）: WAITINGならjoinを試みる
   let view = await api('GET',`/rooms/${roomId}?p=${encodeURIComponent(token)}`);
@@ -140,6 +185,7 @@ async function renderRoom(roomId, token){
     view = await api('POST',`/rooms/${roomId}/join`,{p:token, name:localStorage.getItem('mahjong_name')||'プレイヤー2', playerId:pid});
   }
   currentView=view;
+  currentRoom={roomId, token};
   drawRoom(roomId, token, view);
   clearInterval(pollTimer);
   pollTimer=setInterval(async()=>{
@@ -159,7 +205,7 @@ function drawRoom(roomId, token, v){
   if(v.status==='WAITING'){
     app.innerHTML=`<div class="card"><h2>相手の参加を待っています…</h2>
       <p class="muted">相手用URLをLINEで送ってください。参加すると自動で対局が始まります。</p>
-      <p>あなたの手牌</p>${tilesHtml(v.me.hand)}</div>`;
+      <p>あなたの手牌</p>${tilesHtml(v.me.hand,{hand:true})}</div>`;
     return;
   }
   if(v.status==='FINISHED'){ drawResult(roomId, token, v); return; }
@@ -193,10 +239,8 @@ function drawRoom(roomId, token, v){
       <div class="row"><strong>${esc(v.me.name)}${v.dealer===v.you?'（親）':''}</strong>
         <span>${v.me.score}点${v.me.riichi?' / リーチ中（ツモ切り固定）':''}</span></div>
       ${discardsHtml(v.me.discards)}
-      <div class="tiles" id="hand">
-        ${v.me.hand.map((t,i)=>tileHtml(t,{index:i,clickable:myTurn})).join('')}
-      </div>
-      ${v.me.drawnTile?`<p class="muted">ツモ牌: ${tileLabel(v.me.drawnTile)}</p>`:''}
+      ${handHtml(v.me.hand, v.me.drawnTile, myTurn)}
+      ${v.me.drawnTile?`<p class="muted">枠付きがツモ牌: ${tileLabel(v.me.drawnTile)}</p>`:''}
     </div>`;
 
   const act=async(path,body)=>{
@@ -234,7 +278,7 @@ function drawResult(roomId, token, v){
   if(r.type==='ryuukyoku'){
     title='流局';
     detail=`<p>聴牌: あなた ${r.tenpai[v.you]?'聴牌':'不聴'} / 相手 ${r.tenpai[1-v.you]?'聴牌':'不聴'}（点棒移動なし）</p>`+
-      `<p>あなたの手牌</p>${tilesHtml(r.hands[v.you])}<p>相手の手牌</p>${tilesHtml(r.hands[1-v.you])}`;
+      `<p>あなたの手牌</p>${tilesHtml(r.hands[v.you],{hand:true})}<p>相手の手牌</p>${tilesHtml(r.hands[1-v.you],{hand:true})}`;
   }else{
     const iWon=r.winner===v.you;
     title=(r.type==='tsumo'?'ツモ':'ロン')+'和了 — '+(iWon?'あなたの勝ち':'相手の勝ち');
@@ -242,7 +286,7 @@ function drawResult(roomId, token, v){
       (r.riichiSticks?`（リーチ棒${r.riichiSticks}本含む）`:'')+'</p>'+
       (r.uraIndicator?`<p>裏ドラ表示: ${tileLabel(r.uraIndicator)}</p>`:'')+
       `<table>${r.hupai.map(h=>`<tr><td>${esc(h.name)}</td><td>${h.fanshu}翻</td></tr>`).join('')}</table>`+
-      `<p>和了手牌</p>${tilesHtml(r.hand)}`;
+      `<p>和了手牌</p>${tilesHtml(r.hand,{hand:true})}`;
   }
   app.innerHTML=`
     <div class="card">
