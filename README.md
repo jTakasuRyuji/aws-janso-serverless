@@ -59,6 +59,8 @@
 
 ![雀荘サーバレス テクノロジースタック](docs/assets/architecture.svg)
 
+![サーバーレスだけなんとかする基本スタック](docs/assets/serverless-stack.jpg)
+
 ```
 [スマホ/PCブラウザ] --HTTPS--> [CloudFront] --> [S3: frontend/index.html]
         |
